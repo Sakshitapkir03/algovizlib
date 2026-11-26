@@ -1580,7 +1580,9 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   database has `workers` (8) and a bounded queue (64; one more is turned away, and its pages fail); pages time out
   after 500 ms. `singleFlight`: a miss for a key already being fetched on the same app node waits for that fetch
   (coalescing is per node; `nodes` app nodes share the cache). Arrival gaps are rounded to the nearest whole ms with 0
-  allowed (a 1 ms floor lowered 500/s to about 450/s). It reuses the event loop, seeded streams, and capacity's
+  allowed (a 1 ms floor lowered 500/s to about 450/s), then kept on a continuous clock with only each scheduled moment
+  rounded (rounding each gap still delivered 4% too many at 1,000/s); every other lesson's generator delivers within
+  0.2% of its labeled rates (measured with 2 million draws per rate). It reuses the event loop, seeded streams, and capacity's
   `percentile`. **Rule 1**: within one app node, the database never has more than one fetch per key at a time
   (counted from the moment a fetch is sent, queued or running). **Rule 2**: the queue never holds more requests than
   the workers, and no page is turned away or times out. `traces/system-design/stampede.ts`: three replays (no fix,
@@ -1588,10 +1590,10 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   wait, with the fetches already sent), their fetches and pages, and eight 500 ms windows (offered is the configured
   rate, so the growth story's "p99 trend" isn't asked of noise); keys: the first duplicate fetch, the peak window, the
   first wait (replays without jitter), the jittered deploy, a `keys-sweep` (single-flight alone queues 0/8/16/24 for
-  8/16/24/32 keys expiring together against 8 workers; with jitter 0), and a `cost` step (waiting p99 58 ms vs 1 ms for
+  8/16/24/32 keys expiring together against 8 workers; with jitter 0), and a `cost` step (waiting p99 57 ms vs 1 ms for
   a hit; 3 uncoordinated nodes send 3 fetches of a key). The last step's `stampedeProof` covers seeds 1–10 ×
-  200/500/1000 pages/s × 1/4/16/32 keys on one node for four setups: no fix 119·108, single-flight 0·30 (all at 32
-  keys), jitter 120·99, both 0·0 (`answerDisplay` "0 of 120"). `stampedeRuns` and the sweep are memoized (pure and
+  200/500/1000 pages/s × 1/4/16/32 keys on one node for four setups: no fix 119·107, single-flight 0·30 (all at 32
+  keys), jitter 120·100, both 0·0 (`answerDisplay` "0 of 120"). `stampedeRuns` and the sweep are memoized (pure and
   deterministic; a learner's scenario repeats them). Quick checks `db-count` (a duplicate fetch: how many fetches of
   the key), `fetch-or-wait` (recomputed from single-flight and the node's in-flight fetch), and `expire-together`
   (a deploy's expiry times); `saturates-first` now asks only where app servers were measured too, so it isn't asked of

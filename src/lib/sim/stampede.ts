@@ -373,14 +373,19 @@ export function simulateStampede(input: StampedeScenarioInput): StampedeRun {
       }
     });
   }
-  // Whole-ms gaps rounded to the nearest ms (0 allowed): a floor of 1 ms would lower the rate at high traffic.
-  const gap = () => Math.max(0, Math.round((-Math.log(1 - rng("arrivals")()) / s.rps) * 1000));
+  // Arrival times are kept on a continuous clock and only each scheduled moment is rounded to the ms, so rounding
+  // never accumulates (rounding each gap instead delivered 4% too many page views at 1,000 a second).
+  let nextAt = s.trafficFromMs;
+  const schedule = () => {
+    nextAt += (-Math.log(1 - rng("arrivals")()) / s.rps) * 1000;
+    const at = Math.round(nextAt);
+    if (at < s.durationMs) loop.after(Math.max(0, at - loop.now), arrive);
+  };
   const arrive = () => {
     page();
-    const next = gap();
-    if (loop.now + next < s.durationMs) loop.after(next, arrive);
+    schedule();
   };
-  loop.after(s.trafficFromMs + gap(), arrive);
+  schedule();
   loop.run();
   advance();
 

@@ -75,7 +75,7 @@
     "promptVersion": "system-design-v3",
     "provider": "claude-code",
     "model": "claude-opus-5-5",
-    "generatedAt": "2026-11-25T21:40:23.962Z",
+    "generatedAt": "2026-11-26T04:10:37.594Z",
     "repairAttempts": 1
   },
   "scenes": [
@@ -94,10 +94,10 @@
     },
     {
       "id": "duplicates",
-      "narration": "The deploy set all four keys with the same 10-second TTL, so they all expire at 10 seconds. R1274 misses trending and queries the database. In the same millisecond R1275 misses it too and sends a second query for the same thing, and R1276 a third.",
-      "caption": "All 4 keys expire at 10.0 s: R1275 queries trending too, now 2 fetches",
-      "durationInFrames": 588,
-      "traceStep": 5,
+      "narration": "The deploy set all four keys with the same 10-second TTL, so they all expire at 10 seconds. R1261 misses trending and queries the database. Nine milliseconds later R1262 misses it too and sends a second query for the same thing, and R1263 a third.",
+      "caption": "All 4 keys expire at 10.0 s: R1262 queries trending too, now 2 fetches",
+      "durationInFrames": 576,
+      "traceStep": 6,
       "elements": [
         {
           "id": "seq",
@@ -118,8 +118,8 @@
     },
     {
       "id": "pileup",
-      "narration": "In the next half second the database gets 76 queries for just four values. Its 8 workers can't keep up, the queue fills to its limit of 64, p99 reaches 447 milliseconds, and 19 pages are turned away.",
-      "caption": "10.0–10.5 s: 76 queries for 4 values, queue 64, p99 447 ms, 19 pages failed",
+      "narration": "In the next half second the database gets 76 queries for just four values. Its 8 workers can't keep up, the queue fills to its limit of 64, p99 reaches 448 milliseconds, and 17 pages are turned away.",
+      "caption": "10.0–10.5 s: 76 queries for 4 values, queue 64, p99 448 ms, 17 pages failed",
       "durationInFrames": 492,
       "traceStep": 15,
       "elements": [
@@ -166,10 +166,10 @@
     },
     {
       "id": "coalesced",
-      "narration": "Replay the same expiry with single-flight. R1274 misses trending and queries the database. R1275 misses it in the same millisecond, sees a fetch already running on this app node, and waits for that result instead.",
-      "caption": "Same expiry: R1275 misses trending but waits for R1274's fetch",
-      "durationInFrames": 456,
-      "traceStep": 24,
+      "narration": "Replay the same expiry with single-flight. R1261 misses trending and queries the database. R1262 misses it nine milliseconds later, sees a fetch already running on this app node, and waits for that result instead.",
+      "caption": "Same expiry: R1262 misses trending but waits for R1261's fetch",
+      "durationInFrames": 444,
+      "traceStep": 25,
       "elements": [
         {
           "id": "seq",
@@ -190,8 +190,8 @@
     },
     {
       "id": "calm",
-      "narration": "One query per key: 4 queries in that half second instead of 76. The queue stays empty, nothing fails, and p99 is 57 milliseconds, the time of one fetch.",
-      "caption": "10.0–10.5 s: 4 queries, no queue, p99 57 ms, no failed pages",
+      "narration": "One query per key: 4 queries in that half second instead of 76. The queue stays empty, nothing fails, and p99 is 52 milliseconds, the time of one fetch.",
+      "caption": "10.0–10.5 s: 4 queries, no queue, p99 52 ms, no failed pages",
       "durationInFrames": 384,
       "traceStep": 32,
       "elements": [
@@ -265,7 +265,7 @@
     },
     {
       "id": "cost",
-      "narration": "Single-flight isn't free. A request that waits takes as long as the fetch, 58 milliseconds at p99 against 1 for a hit. And it only coalesces within one app node: with 3 app nodes, up to 3 fetches of a key reach the database at once, unless they coordinate, for example with a short lock in the shared cache.",
+      "narration": "Single-flight isn't free. A request that waits takes as long as the fetch, 57 milliseconds at p99 against 1 for a hit. And it only coalesces within one app node: with 3 app nodes, up to 3 fetches of a key reach the database at once, unless they coordinate, for example with a short lock in the shared cache.",
       "caption": "The cost: waiting takes the fetch's time, and 3 app nodes send 3 fetches",
       "durationInFrames": 744,
       "traceStep": 54,

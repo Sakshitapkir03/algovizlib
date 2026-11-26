@@ -55,15 +55,15 @@ describe("the stampede simulation", () => {
   it("no fix: four keys expire together, 76 queries for 4 values, the queue fills, pages fail", () => {
     const r = simulateStampede(base);
     expect(r.expiries.map((e) => e.at)).toEqual([10_000, 10_000, 10_000, 10_000]);
-    expect(followed({})).toEqual(["R1274 fetch", "R1275 fetch", "R1276 fetch"]);
-    expect([r.queries, r.maxQueue, r.rejected]).toEqual([76, 64, 19]);
+    expect(followed({})).toEqual(["R1261 fetch", "R1262 fetch", "R1263 fetch"]);
+    expect([r.queries, r.maxQueue, r.rejected]).toEqual([76, 64, 17]);
     expect(r.maxPerKeyNode).toBeGreaterThan(10);
     expect(rule2Holds(r, 8)).toBe(false);
   });
 
   it("single-flight: one query per key; the others wait and take the fetch's time", () => {
     const r = simulateStampede({ ...base, singleFlight: true });
-    expect(followed({ singleFlight: true })).toEqual(["R1274 fetch", "R1275 wait", "R1276 wait"]);
+    expect(followed({ singleFlight: true })).toEqual(["R1261 fetch", "R1262 wait", "R1263 wait"]);
     expect([r.queries, r.maxQueue, r.rejected, r.duplicateFetches]).toEqual([4, 0, 0, 0]);
     expect(r.waitP99).toBeGreaterThan(30);
     expect(r.hitP99).toBe(1);
@@ -101,8 +101,8 @@ describe("the rules over the stated range (seeds 1–10 × 200/500/1000 pages/s 
   });
 
   it("no fix breaks both rules; jitter alone still does; single-flight alone breaks rule 2 at 32 keys; both, never", () => {
-    expect(setup(false, 0)).toEqual({ runs: 120, rule1: 119, rule2: 108, broken: 119 });
-    expect(setup(false, 0.2)).toEqual({ runs: 120, rule1: 120, rule2: 99, broken: 120 });
+    expect(setup(false, 0)).toEqual({ runs: 120, rule1: 119, rule2: 107, broken: 119 });
+    expect(setup(false, 0.2)).toEqual({ runs: 120, rule1: 120, rule2: 100, broken: 120 });
     expect(setup(true, 0)).toEqual({ runs: 120, rule1: 0, rule2: 30, broken: 30 });
     expect(setup(true, 0.2)).toEqual({ runs: 120, rule1: 0, rule2: 0, broken: 0 });
     // Single-flight alone: every rule-2 break is at 32 keys.
@@ -115,9 +115,9 @@ describe("the rules over the stated range (seeds 1–10 × 200/500/1000 pages/s 
     const last = trace.steps.at(-1)!;
     const p = last.sim!.stampedeProof!;
     expect(p.setups.map((x) => [x.name, x.rule1, x.rule2])).toEqual([
-      ["no fix", 119, 108],
+      ["no fix", 119, 107],
       ["single-flight", 0, 30],
-      ["jitter", 120, 99],
+      ["jitter", 120, 100],
       ["both", 0, 0],
     ]);
     expect(SETUPS.map((x) => x.name)).toEqual(p.setups.map((x) => x.name));
@@ -130,9 +130,9 @@ describe("the rules over the stated range (seeds 1–10 × 200/500/1000 pages/s 
 describe("the lesson", () => {
   it("keys the story's beats", () => {
     expect(trace.steps.flatMap((s, i) => (s.key ? [`${i}:${s.kind}`] : []))).toEqual([
-      "5:fetch",
+      "6:fetch",
       "15:window",
-      "24:wait",
+      "25:wait",
       "32:window",
       "36:deploy",
       "53:keys-sweep",
@@ -143,8 +143,8 @@ describe("the lesson", () => {
 
   it("measures the pile-up and the calm in the same half second, and the keys single-flight alone can take", () => {
     const w = (step: number) => trace.steps[step].sim!.load!.windows.at(-1)!;
-    expect([w(15).p99, w(15).errors, w(15).saturated]).toEqual([447, 19, ["db"]]);
-    expect([w(32).p99, w(32).errors, w(32).saturated]).toEqual([57, 0, []]);
+    expect([w(15).p99, w(15).errors, w(15).saturated]).toEqual([448, 17, ["db"]]);
+    expect([w(32).p99, w(32).errors, w(32).saturated]).toEqual([52, 0, []]);
     expect(trace.steps[53].sim!.tables[0].rows.map((r) => r.cells.join(" "))).toEqual([
       "8 0 / 0",
       "16 8 / 0",
@@ -152,7 +152,7 @@ describe("the lesson", () => {
       "32 24 / 0",
     ]);
     expect(trace.steps[54].sim!.tables[0].rows.map((r) => r.cells.join(" "))).toEqual([
-      "p99 wait / hit 58 ms / 1 ms",
+      "p99 wait / hit 57 ms / 1 ms",
       "3 app nodes 3 fetches/key",
     ]);
   });
@@ -194,7 +194,7 @@ describe("the lesson", () => {
   it("the validators recompute single-flight: a miss recorded as fetching while a fetch ran is caught", () => {
     const checks = buildQuickChecks(storyboard, trace);
     const broken = structuredClone(trace);
-    broken.steps[24].sim!.stampede!.action = "fetch";
+    broken.steps[25].sim!.stampede!.action = "fetch";
     expect(validateQuickChecks(storyboard, broken, checks).join("\n")).toMatch(
       /didn't do what single-flight decides/,
     );
@@ -207,11 +207,11 @@ describe("the lesson", () => {
   });
 
   it("grounds the tutor in the miss and the fetches already on their way", () => {
-    const scene = storyboard.scenes.find((s) => s.traceStep === 24)!;
+    const scene = storyboard.scenes.find((s) => s.traceStep === 25)!;
     const ctx = buildStepContext(KEY, scene.id)!;
     expect(ctx.text).toContain("Everything fell over when the cache expired");
     expect(ctx.text).toContain(
-      "R1275 misses trending and waits for the fetch already running (single-flight on; fetches of this key already sent: 1 from this node, 1 in all)",
+      "R1262 misses trending and waits for the fetch already running (single-flight on; fetches of this key already sent: 1 from this node, 1 in all)",
     );
     expect(describeStep(trace.steps[55], 55)).toContain(
       "single-flight: rule 1 broken in 0, rule 2 in 30 of 120",
@@ -241,8 +241,8 @@ describe("the validator rejects a story that disagrees with the simulation", () 
     type Seq = { rows: { kind: string; text?: string }[] };
     expect(
       mutate((sb) => {
-        el<Seq>(sb, "coalesced", "sequence").rows.find((r) => r.text === "R1275 waits for trending")!.text =
-          "R1275: query";
+        el<Seq>(sb, "coalesced", "sequence").rows.find((r) => r.text === "R1262 waits for trending")!.text =
+          "R1262: query";
       }),
     ).toMatch(/sequence doesn't match/);
     expect(
