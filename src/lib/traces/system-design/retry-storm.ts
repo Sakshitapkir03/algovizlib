@@ -151,6 +151,56 @@ function worstRecovery(
     return worst;
   });
 }
+/** Backoff bases the lesson compares (ms): the first retry waits up to twice the base. */
+export const BACKOFF_BASES = [100, 500, 1000] as const;
+
+/**
+ * Backoff without a budget at one slowdown and traffic, for each base, over the seeds: how many runs broke a rule and
+ * how many retries were sent per user; and the longest base with the budget, for comparison.
+ */
+export function backoffSweep(
+  base: RetryScenario,
+  policy: "backoff" | "jitter",
+  seeds: [number, number],
+  slowMs: number,
+) {
+  return memoized({ backoff: base, policy, seeds, slowMs }, () => {
+    const measure = (backoffMs: number, budget: boolean) => {
+      let broken = 0;
+      let retries = 0;
+      let users = 0;
+      for (let seed = seeds[0]; seed <= seeds[1]; seed++) {
+        const r = runAt({ ...base, backoffMs }, { policy, budget }, { seed, slowMs, rps: base.rps });
+        if (!recoveryHolds(r) || !amplificationHolds(r)) broken++;
+        retries += r.retries;
+        users += r.users;
+      }
+      return { backoffMs, budget, broken, runs: seeds[1] - seeds[0] + 1, retriesPerUser: retries / users };
+    };
+    const longest = BACKOFF_BASES.at(-1)!;
+    // The same longest base against a slowdown twice as long: the outage outlasts the waits.
+    const longer = (() => {
+      const longMs = Math.min(30_000, 2 * slowMs);
+      let broken = 0;
+      for (let seed = seeds[0]; seed <= seeds[1]; seed++) {
+        const r = runAt(
+          { ...base, backoffMs: longest },
+          { policy, budget: false },
+          { seed, slowMs: longMs, rps: base.rps },
+        );
+        if (!recoveryHolds(r) || !amplificationHolds(r)) broken++;
+      }
+      return { slowMs: longMs, broken };
+    })();
+    return {
+      bases: BACKOFF_BASES.map((b) => measure(b, false)),
+      withBudget: measure(longest, true),
+      longer,
+    };
+  });
+}
+const baseWords = (ms: number) => (ms >= 1000 ? `${ms / 1000} s` : `${ms} ms`);
+
 const recoveryWords = (ms: number | undefined, afterMs: number) =>
   ms === undefined ? `not in ${seconds(afterMs).replace(".0", "")}` : ms === 0 ? "at once" : seconds(ms);
 
@@ -425,18 +475,59 @@ export function retryStorm(input: RetryScenarioInput[], range: RetryRange): Trac
           });
           const key = run > 0 || scenarios.length === 1 ? !waitShown : false;
           waitShown = true;
+          // The replay's first wait with backoff also measures backoff on its own, at several bases.
+          const sweep =
+            key && e.policy !== "immediate"
+              ? backoffSweep(s, e.policy, range.seeds, s.slow.durationMs)
+              : undefined;
+          const sweepNote = sweep
+            ? ` Backoff spreads retries out over time, and helps most when its delays are comparable to the outage: without a budget, over seeds ${range.seeds[0]}–${range.seeds[1]} at this slowdown and traffic, ${sweep.bases.map((b) => `a ${baseWords(b.backoffMs)} base breaks a rule in ${b.broken} of ${b.runs} runs (${b.retriesPerUser.toFixed(1)} retries per user)`).join(", ")}. It doesn't limit how many retries each client sends, so when the outage outlasts the waits they all still arrive: with a slowdown of ${(sweep.longer.slowMs / 1000).toFixed(0)} s, a ${baseWords(BACKOFF_BASES.at(-1)!)} base breaks a rule in ${sweep.longer.broken} of ${sweep.withBudget.runs}. With the budget, a ${baseWords(sweep.withBudget.backoffMs)} base breaks a rule in ${sweep.withBudget.broken}.`
+            : "";
+          const stepBase = base(e.t, e.service, current);
           steps.push({
             kind: "wait",
             key,
             pointers: {},
             note:
-              e.policy === "immediate"
+              (e.policy === "immediate"
                 ? `${FOLLOWED}'s client retries at once: no wait before her ${ordinal(e.retry)} retry.`
                 : e.policy === "backoff"
                   ? `With exponential backoff, ${FOLLOWED}'s client waits ${e.maxMs} ms (${s.backoffMs} ms × 2^${e.retry}) before her ${ordinal(e.retry)} retry.`
-                  : `With backoff and jitter, ${FOLLOWED}'s client waits a random time up to ${e.maxMs} ms (${s.backoffMs} ms × 2^${e.retry}) before her ${ordinal(e.retry)} retry: this time ${e.waitMs} ms.`,
+                  : `With backoff and jitter, ${FOLLOWED}'s client waits a random time up to ${e.maxMs} ms (${s.backoffMs} ms × 2^${e.retry}) before her ${ordinal(e.retry)} retry: this time ${e.waitMs} ms.`) +
+              sweepNote,
             sim: {
-              ...base(e.t, e.service, current),
+              ...stepBase,
+              ...(sweep && {
+                tables: [
+                  ...stepBase.tables,
+                  {
+                    id: "backoff",
+                    title: "Backoff alone",
+                    columns: ["base", "broken"],
+                    rows: [
+                      ...sweep.bases.map((b) => ({
+                        cells: [baseWords(b.backoffMs), `${b.broken} of ${b.runs}`] as [string, string],
+                        ...(b.backoffMs === s.backoffMs && { mark: "new" as const }),
+                      })),
+                      {
+                        cells: [
+                          `${baseWords(sweep.withBudget.backoffMs)} + budget`,
+                          `${sweep.withBudget.broken} of ${sweep.withBudget.runs}`,
+                        ] as [string, string],
+                        mark: "read" as const,
+                      },
+                    ],
+                  },
+                ],
+                metrics: [
+                  ...stepBase.metrics,
+                  ...sweep.bases.map((b) => ({
+                    id: `retries-${b.backoffMs}`,
+                    label: `${baseWords(b.backoffMs)} base`,
+                    value: `${b.retriesPerUser.toFixed(1)} per user`,
+                  })),
+                ],
+              }),
               retry: { ...retryInfo, event: "wait", retry: e.retry, waitMs: e.waitMs, maxMs: e.maxMs },
             },
           });

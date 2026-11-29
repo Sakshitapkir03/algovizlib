@@ -14,6 +14,7 @@ import {
   RATES,
   RETRY_COUNTS,
   SLOWDOWNS,
+  BASES,
   type RetryChoices,
   type RetryPolicyChoice,
 } from "@/lib/sim/retry-scenario";
@@ -80,6 +81,23 @@ export default function RetryScenarioPanel({ lessonKey, onBack }: { lessonKey: s
               {POLICY_CHOICES.map((p) => (
                 <option key={p} value={p}>
                   {POLICY_LABEL[p]}
+                </option>
+              ))}
+            </select>,
+          )}
+          {field(
+            "backoff",
+            "Backoff base",
+            <select
+              id={`${id}-backoff`}
+              className={selectClass}
+              value={choices.backoffMs}
+              disabled={choices.policy === "immediate"}
+              onChange={(e) => set("backoffMs", Number(e.target.value))}
+            >
+              {BASES.map((ms) => (
+                <option key={ms} value={ms}>
+                  {ms >= 1000 ? `${ms / 1000} s` : `${ms} ms`} (retry k waits up to base × 2^k)
                 </option>
               ))}
             </select>,

@@ -1620,8 +1620,12 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   which at 60/s tripped a 90% line by edge noise alone). **Rule 2** (amplification): no window's traffic exceeds 1.5×
   its real requests. Measured: retrying at once at 100/s gets 4.8× the real traffic, goodput 0 with every worker busy
   (161 a second finished after their caller left), and it never recovers in the 10 s after the slowdown: the retries
-  alone sustain it (backoff, and backoff with jitter, alone too: every user still sends 4 requests). A budget alone
-  recovers within 1 s (retries at most about 1.2×). `traces/system-design/retry-storm.ts`: two replays ("at once",
+  alone sustain it (backoff, and backoff with jitter, from a 100 ms base too). Backoff helps most when its waits are
+  comparable to the outage, and the lesson says so precisely: the fixed replay's wait step measures backoff alone at
+  100 ms / 500 ms / 1 s bases over the seeds (`backoffSweep`: 10, 9, 7 of 10 runs broken at the lesson's setting,
+  2.2 / 1.1 / 0.7 retries per user; the replay's seed recovers fully at 500 ms and 1 s) and the 1 s base against a
+  slowdown twice as long (10 of 10: it doesn't limit how many retries each client sends), against 0 with the budget.
+  A budget alone recovers within 1 s (retries at most about 1.2×). `traces/system-design/retry-storm.ts`: two replays ("at once",
   "budget": backoff with jitter + budget), steps interleave the slowdown, Ana's sends, give-ups, waits, refusals, and
   finished requests (late answers dashed "ignored"), and 1 s windows (at most the 8 ending 5 s after the slowdown; the
   load chart's offered is every attempt, served the answers in time, hatched when short of 90% of the real requests,
@@ -1644,9 +1648,9 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   checked against the recorded wait). The tutor's step description leaves out what becomes of a request (it would
   give the question away). Topology: Users → Service → Database (lanes Users, Service; the service's note is "291
   queued" or "8/8 busy", which fits at 500 px). "Your scenario" (`lib/sim/retry-scenario.ts`,
-  `retry-scenario-panel.tsx`): policy (at once, backoff, backoff + jitter, + budget) × 1 or 3 retries × a 1/2/4 s
-  slowdown × 60/80/100/120 requests a second; 96 combinations, all tested at every width, each with 1–2 questions. No
-  DSA link. Every existing video was pixel-identical before and after (all 110).
+  `retry-scenario-panel.tsx`): policy (at once, backoff, backoff + jitter, + budget) × backoff base 100 ms / 500 ms /
+  1 s × 1 or 3 retries × a 1/2/4 s slowdown × 60/80/100/120 requests a second; 288 combinations, all tested at every
+  width, each with 1–2 questions. No DSA link. Every existing video was pixel-identical before and after (all 110).
 - **Related patterns** on a lesson are `{ slug, reason }`, the reason one sentence the page shows, from the learner's
   point of view (what they see in the lesson, never an implementation detail like the event heap); a lesson may have
   none ("Is one server enough?" has none). Planned lessons carry no links.
@@ -1658,7 +1662,8 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   user, both rules over the stated range for all four setups and past it, key steps, the measured windows, shedding
   and the cost, storyboard and fit at every width, the range and conditions on screen, the three quick checks with
   recomputation mutations (an outcome disagreeing with the estimate, a margin too close to call, a wrong attempt, a
-  wait off the policy), words on screen, tutor grounding, validator mutations, all 96 scenarios, and pins on every
+  wait off the policy), backoff at longer bases, words on screen, tutor grounding, validator mutations, all 288
+  scenarios, and pins on every
   existing storyboard file, resolved storyboard, and the seven earlier lessons' traces),
   `tests/system-design-stampede.test.ts` (determinism, each replay's outcome, jitter's spread, per-node
   coalescing, both rules over the stated range for all four setups, key steps, the measured windows, the keys sweep and

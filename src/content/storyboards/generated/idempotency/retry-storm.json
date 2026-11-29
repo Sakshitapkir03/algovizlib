@@ -66,8 +66,8 @@
     "promptVersion": "system-design-v3",
     "provider": "claude-code",
     "model": "claude-opus-5-5",
-    "generatedAt": "2026-11-29T00:00:43.625Z",
-    "repairAttempts": 3
+    "generatedAt": "2026-11-29T00:20:42.510Z",
+    "repairAttempts": 4
   },
   "scenes": [
     {
@@ -160,9 +160,9 @@
     },
     {
       "id": "idea",
-      "narration": "Two fixes on the client. Backoff with jitter waits a random time, up to 100 milliseconds times 2 to the k, before retry k. A retry budget keeps retries to 10 percent of requests; with no budget left, the client returns the error at once. On the service, a third: drop queued requests whose caller has already given up.",
+      "narration": "Two fixes on the client. Backoff with jitter waits a random, growing time before each retry, up to 100 milliseconds times 2 to the k before retry k, which spreads retries out. A retry budget keeps retries to 10 percent of requests; with no budget left, the client returns the error at once. On the service, a third: drop queued requests whose caller has already given up.",
       "caption": "Wait a random, growing time, and keep retries to a small share",
-      "durationInFrames": 744,
+      "durationInFrames": 840,
       "elements": [
         {
           "id": "system",
@@ -182,24 +182,22 @@
     },
     {
       "id": "wait",
-      "narration": "Replay the same hiccup with backoff, jitter, and a retry budget. R426 times out again. This time Ana's client waits a random time up to 200 milliseconds before her first retry, 165 milliseconds as it happens, and the budget has room for it.",
-      "caption": "Same hiccup: R426 times out, and Ana's client waits before retrying",
-      "durationInFrames": 552,
+      "narration": "Replay the same hiccup with backoff, jitter, and a retry budget. R426 times out again, and Ana's client waits a random time up to 200 milliseconds, 165 this time, before retrying. Backoff spreads retries out and helps most when its waits are comparable to the outage: without a budget, over seeds 1 to 10, a 100 millisecond base breaks a rule in all 10 runs, 500 milliseconds in 9, and 1 second in 7. But it doesn't limit how many retries each client sends: with a 4 second slowdown, even a 1 second base breaks a rule in all 10. With the budget, none.",
+      "caption": "Same hiccup: Ana's client waits before retrying. Backoff alone isn't enough",
+      "durationInFrames": 1285,
       "traceStep": 33,
       "elements": [
         {
-          "id": "seq",
+          "id": "system",
           "enterAt": 0,
-          "type": "sequence",
-          "title": "budget"
+          "type": "system-diagram"
         },
         {
-          "id": "metrics",
+          "id": "backoff",
           "enterAt": 0,
-          "type": "metrics",
+          "type": "data-table",
           "show": [
-            "queue",
-            "timeout"
+            "backoff"
           ]
         }
       ]

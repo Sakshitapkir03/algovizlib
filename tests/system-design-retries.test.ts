@@ -19,6 +19,7 @@ import {
 import {
   buildRetryReplay,
   DEFAULT_RETRY_CHOICES,
+  BASES,
   POLICY_CHOICES,
   RATES,
   RETRY_COUNTS,
@@ -219,6 +220,27 @@ describe("the lesson", () => {
     ]);
   });
 
+  it("measures backoff on its own at longer bases: it helps when its waits are comparable to the outage, but doesn't limit retries", () => {
+    const step = trace.steps[33];
+    expect(step.sim!.tables.find((t) => t.id === "backoff")!.rows.map((r) => r.cells.join(" "))).toEqual([
+      "100 ms 10 of 10",
+      "500 ms 9 of 10",
+      "1 s 7 of 10",
+      "1 s + budget 0 of 10",
+    ]);
+    expect(step.note).toMatch(/helps most when its delays are comparable to the outage/);
+    expect(step.note).toMatch(/with a slowdown of 4 s, a 1 s base breaks a rule in 10 of 10/);
+    // The replay's own seed recovers fully with the longer bases, without a budget.
+    for (const backoffMs of [500, 1000]) {
+      const r = run({ policy: "jitter", backoffMs });
+      expect([r.recoveredAfterMs, r.answered === r.users]).toEqual([0, true]);
+    }
+    const wait = storyboard.scenes.find((s) => s.id === "wait")!;
+    expect(wait.narration).toMatch(/doesn't limit how many retries each client sends/);
+    expect(lesson.fix).toMatch(/helps most when its waits are comparable to the outage/);
+    expect(lesson.fix).not.toMatch(/On its own it doesn't end the storm/);
+  }, 60_000);
+
   it("has a storyboard that passes the validator and fits every player size", () => {
     expect(validateStoryboard(storyboard)).toEqual({ ok: true, issues: [] });
     for (const width of [343, 500, 640, 1280])
@@ -381,30 +403,31 @@ describe("the validator rejects a story that disagrees with the simulation", () 
 });
 
 describe("your own scenario", () => {
-  it("every combination of policy, retries, slowdown, and traffic builds a checked replay that fits every width", () => {
+  it("every combination of policy, backoff base, retries, slowdown, and traffic builds a checked replay that fits every width", () => {
     let n = 0;
     for (const policy of POLICY_CHOICES)
-      for (const retries of RETRY_COUNTS)
-        for (const slowMs of SLOWDOWNS)
-          for (const rps of RATES) {
-            n++;
-            const choices = { ...DEFAULT_RETRY_CHOICES, policy, retries, slowMs, rps };
-            const r = buildRetryReplay(choices);
-            expect(r.ok, JSON.stringify(choices)).toBe(true);
-            if (!r.ok) continue;
-            for (const width of [343, 500, 640, 1280])
-              for (const scene of r.storyboard.scenes)
-                expect(sceneFitProblems(scene.elements, textMetrics(width))).toEqual([]);
-            const t = runTrace(KEY, r.storyboard.trace!.args);
-            expect(validateQuickChecks(r.storyboard, t, r.checks)).toEqual([]);
-            expect(r.checks.length).toBeGreaterThan(0);
-            // The budget never breaks a rule inside the lesson's range; retrying at once breaks one whenever the
-            // slowdown turns into a storm.
-            if (policy === "budget" && rps <= 100) expect(r.summary.broken).toBe(0);
-            if (policy === "immediate" && retries === 3 && slowMs === 4000)
-              expect(r.summary.broken).toBeGreaterThan(0);
-          }
-    expect(n).toBe(96);
+      for (const backoffMs of BASES)
+        for (const retries of RETRY_COUNTS)
+          for (const slowMs of SLOWDOWNS)
+            for (const rps of RATES) {
+              n++;
+              const choices = { ...DEFAULT_RETRY_CHOICES, policy, backoffMs, retries, slowMs, rps };
+              const r = buildRetryReplay(choices);
+              expect(r.ok, JSON.stringify(choices)).toBe(true);
+              if (!r.ok) continue;
+              for (const width of [343, 500, 640, 1280])
+                for (const scene of r.storyboard.scenes)
+                  expect(sceneFitProblems(scene.elements, textMetrics(width))).toEqual([]);
+              const t = runTrace(KEY, r.storyboard.trace!.args);
+              expect(validateQuickChecks(r.storyboard, t, r.checks)).toEqual([]);
+              expect(r.checks.length).toBeGreaterThan(0);
+              // The budget never breaks a rule inside the lesson's range; retrying at once breaks one whenever the
+              // slowdown turns into a storm.
+              if (policy === "budget" && rps <= 100) expect(r.summary.broken).toBe(0);
+              if (policy === "immediate" && retries === 3 && slowMs === 4000)
+                expect(r.summary.broken).toBeGreaterThan(0);
+            }
+    expect(n).toBe(288);
   }, 180_000);
 });
 

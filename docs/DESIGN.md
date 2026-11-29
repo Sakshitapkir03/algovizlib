@@ -101,9 +101,12 @@ retry at once, up to 3 times. The queue passes what the workers clear in a secon
 sent again, and the service, which can't tell a retry from a new request and finishes everything it starts, gets 4.8×
 the real traffic: 2 s after the slowdown ended, 108 real requests and 294 retries a second, every worker busy, 161
 requests finished after their caller left, and none answered in time. It never recovers in the 10 s after the
-slowdown. Backoff with jitter alone doesn't change that (every user still sends four requests); a retry budget (at
-most 10% of requests, shared by all clients) does, back within 1 s. Over seeds 1–10 × 1/2/4 s slowdowns × 60/80/100
-requests a second, retrying at once breaks a rule in 39 of 90 runs, backoff with jitter in 41, the budget in none
+slowdown. Backoff with jitter spreads retries out and helps most when its waits are comparable to the outage: without a
+budget, over seeds 1–10, a 100 ms base breaks a rule in 10 of 10 runs, 500 ms in 9, 1 s in 7 (the replay's seed
+recovers fully with 500 ms or 1 s), but it doesn't limit how many retries each client sends, and with a 4 s slowdown
+even a 1 s base breaks a rule in 10 of 10. A retry budget (at most 10% of requests, shared by all clients) caps them:
+back within 1 s. Over seeds 1–10 × 1/2/4 s slowdowns × 60/80/100
+requests a second, retrying at once breaks a rule in 39 of 90 runs, backoff with jitter (100 ms base) in 41, the budget in none
 (rules: from 5 s after the slowdown, 90% of real requests answered in time; never more than 1.5× the real traffic).
 Shedding requests whose caller has given up drains the backlog faster and recovers 120/s with a 4 s slowdown, past
 the range, where the budget alone doesn't. The cost: 97 of 1,507 users get an error sooner when the budget refuses
