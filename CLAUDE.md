@@ -1376,14 +1376,15 @@ lessons, built and planned; a built lesson lives at `/system-design/<topic>/<slu
 quick checks, reviews, and the tutor with DSA problems under the key `<topic>/<slug>` (topic slugs never reuse a
 pattern's: tested). Lessons are **incident replays** (a real class of bug followed message by message, then the fix
 replayed under the same failures) or **growth stories** (one server upward, a component added only after the
-simulation measures the bottleneck). Nine lessons are built: "Why was the customer charged twice?"
+simulation measures the bottleneck). Ten lessons are built: "Why was the customer charged twice?"
 (`idempotency/charged-twice`, an incident replay), "Is one server enough?" (`estimates/one-server`, a growth story),
 "One slow server takes everyone down" (`load-balancing/slow-server`, an incident replay), "I posted a comment and
 it vanished" (`replication/vanished-comment`, an incident replay), "Two edits, one lost" (`consistency/lost-update`,
 an incident replay), "The price changed but users see the old one" (`caching/stale-price`, an incident replay),
 "Everything fell over when the cache expired" (`caching/stampede`, an incident replay), "Retries made the outage
-worse" (`idempotency/retry-storm`, an incident replay), and "One dependency hangs, everything hangs"
-(`timeouts/hanging-dependency`, an incident replay);
+worse" (`idempotency/retry-storm`, an incident replay), "One dependency hangs, everything hangs"
+(`timeouts/hanging-dependency`, an incident replay), and "The queue ate all the memory" (`queues/runaway-queue`, an
+incident replay);
 the rest of the curriculum is listed as planned (`content/catalog/system-design`).
 
 - **The simulation is the ground truth** (`src/lib/sim/`, app code: it runs in the browser and in tests), as traces are
@@ -1689,13 +1690,65 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   `dependency-scenario-panel.tsx`; Ben followed 1.5 s into the hang so he queues even at 10%): timeout off / 250 ms /
   1 s × breaker × 2/5/10 s hang × 10/20/30% needing X; 54 combinations, all tested at every width, each with 1–3
   questions. No DSA link. Every existing video was pixel-identical before and after (all 111).
+- **The queue model** (`queues.ts`, "The queue ate all the memory"; built beside the others, which are untouched): an
+  upload service (the producer) puts a thumbnail job on an in-memory queue per upload; `consumers` workers (4) in the
+  same process take jobs first come, first served, each 75–125% of `serviceMs` (200). Uploads arrive at `baseRps` (12)
+  and at `surge.rps` (30) from `surge.fromMs` for `surge.durationMs` (60 s), on a continuous clock. A thumbnail is
+  useful for `deadlineMs` (10 s) from its upload (the upload page then shows a placeholder), counted from the upload,
+  so time an upload is held upstream counts. Memory is `baseMb` (64) plus `jobMb` (1) per job queued or in progress;
+  past `memoryLimitMb` (512) the process crashes, losing everything it held, and the run ends. `bound` (null:
+  unbounded) and `policy` for an upload that finds it full (`onFull`): `reject` (an error at once), `block` (the
+  producer holds it until there's room; its user gives up after `uploadTimeoutMs`, 5 s), `drop-oldest` (the oldest
+  queued job is removed, its uploader told, and the new one queued). Up to three uploads are followed (the first at or
+  after a time, or with `whenFull` the first that finds the queue full); each records the jobs ahead, the decision,
+  and, once known, its wait to start and its fate. **Rule 1** (no crash): memory never passes the limit. **Rule 2**
+  (nothing silently lost or late): every job accepted onto the queue is processed within the deadline of its upload or
+  dropped with its uploader told; none late, none lost in a crash (rejected uploads, and held uploads whose user gave
+  up, were never accepted). Measured: with no bound the queue grows about 10 jobs a second; Ana's job joins 263 and
+  waits 13.1 s (263 ÷ 20 ≈ 13, Little's law), late; at 46 s the process needs 513 MB and loses 449 jobs, Ben's among
+  them. At a bound of 100 (168 MB, waits near 5 s): reject 509 rejected, 0 late; drop-oldest 509 dropped, 0 late;
+  block 409 uploads given up and 727 late. `traces/system-design/runaway-queue.ts`: three replays ("no bound",
+  "reject", "drop oldest"); steps interleave the surge, the followed uploads (queued, rejected, held, queued with the
+  oldest dropped; started, done in time or late, dropped, given up), the crash, and 5 s windows (at most 8: with a
+  crash the 8 ending at it; served is thumbnails in time a second, errors late + lost + turned away, p99 0). Keys: the
+  first followed upload of the first replay (every non-`whenFull` one in a lone replay), the window with the longest
+  queue (the last before a crash), the crash, each `whenFull` upload in a bounded replay, and when the last replay is
+  bounded a `policies` step (each policy at that bound on the first replay's surge and seed: `queuePolicies`) and a
+  `sizing` step (the bound against the deadline, throughput × deadline, and memory, over the seeds: 100 → 0 of 10, 200
+  → 10 late, 494 → 10 crashed: `queueSizing`). The proof covers seeds 1–10 × 24/30/36 uploads a second × 20/40/60 s ×
+  3/4/6 workers at a bound of 100: no bound 85 · 169 of 270, reject 0 · 0, block 0 · 158, drop oldest 0 · 0
+  (`answerDisplay` "0 of 270"; `fixed` is the worst of the bounded replays' setups). Quick checks `queue-wait`
+  ("Roughly how long will it wait to start?": under half the deadline / half to all of it / over it, the answer the
+  wait the simulation recorded, asked only when the queue table's estimate, ahead × service time ÷ workers, and that
+  wait both fall in the same range with a clear margin: at most 0.4×, 0.6–0.8×, or at least 1.2× the deadline,
+  `clearWait`; the validator refuses one too close or disagreeing), `full-queue` (from the policy; the validator
+  rejects an upload that didn't get what the policy decides, or a queue that wasn't full), and `drop-which` (the
+  oldest queued, recomputed from the record). The tutor's description leaves out a job's wait and fate. The narration
+  says when each policy fits (reject: every job matters and the client can retry; drop oldest: only fresh data
+  matters, like a live dashboard; block: the producer can slow down without a user waiting) and that rejected uploads
+  retrying at once would recreate a retry storm, so retries need backoff and a budget; the lesson links that lesson
+  (`relatedLessons`, below). Autoscaling and durable queues are described with their limits, not simulated. "Your
+  scenario" (`lib/sim/queue-scenario.ts`, `queue-scenario-panel.tsx`; Ben followed 1 s into the surge, Ana at 45% of
+  it, Cara at the first full queue past 60%): surge 24/30/36 a second × 20/40/60 s × 3/4/6 workers × no bound or
+  50/100/300 with each policy; 270 combinations, all tested at every width, each with 1–3 questions. No DSA link (a
+  plain first-in, first-out buffer; Sliding Window Maximum's deque also drops by value, which would mislead). Every
+  existing video was pixel-identical before and after (all 112).
+- **Related lessons** on a lesson are `{ topicSlug, slug, reason }` (default none), shown under "Related lessons" with
+  the reason; a test checks every one resolves to a built lesson.
 - **Related patterns** on a lesson are `{ slug, reason }`, the reason one sentence the page shows, from the learner's
   point of view (what they see in the lesson, never an implementation detail like the event heap); a lesson may have
   none ("Is one server enough?" has none). Planned lessons carry no links.
 - **Limits** (said on the site): latencies are illustrative, not measurements; small runs, not traffic at scale; races
   come from scheduling, not threads; no clock skew; the proof is bounded (one scenario's timings, at most two lost
   messages, no crashes).
-- Tests: `tests/system-design-dependency.test.ts` (determinism, arrivals and mix independent of the setup, the stuck
+- Tests: `tests/system-design-queues.test.ts` (determinism, the same uploads whatever the queue does, the labeled
+  rates, the growing queue and the crash, Little's law on Ana's wait, each policy's cost and bound, drop-oldest
+  removing the oldest, the followed uploads, both rules over the stated range for all four setups, key steps, the
+  measured windows, policies, and sizing, storyboard and fit at every width, the range, policy fits, the retry storm
+  and what isn't simulated on screen, related lessons resolving, the three quick checks with recomputation mutations
+  (a wait off the estimate, a margin too close, a policy disobeyed, a wrong drop), words on screen, tutor grounding
+  without a job's fate, validator mutations, all 270 scenarios, and pins on every existing storyboard file, resolved
+  storyboard, and the nine earlier lessons' traces), `tests/system-design-dependency.test.ts` (determinism, arrivals and mix independent of the setup, the stuck
   workers, the timeout's limit, the breaker alone never opening, the breaker's changes and derived state, the
   followed people, both rules over the stated range for all four setups, key steps, the measured windows, the limit
   and the cost, storyboard and fit at every width, the range, conditions, and bulkheads on screen, the quick checks
@@ -1865,7 +1918,7 @@ The UI shows a badge: "Real-world problem" (problem-native) or "Explained with a
    the catalog and storyboards behind the repository into the database, and let users paste their own question.
    Email + password in production once a Resend sending domain is verified.
 4. **Practice mode.** See "Practice mode (planned)" above.
-5. **System design.** The engine and nine lessons are built (see "System design"). Next: the planned lessons, each
+5. **System design.** The engine and ten lessons are built (see "System design"). Next: the planned lessons, each
    adding its components to the engine (load balancer, cache, replicas, queue, rate limiter) with its own model and
    proof, and growth stories, whose validator checks a component is added only after a step measures its bottleneck.
 6. **Rate limiting.** Auth and progress are limited (Postgres counters, `lib/auth/rate-limit.ts`); reuse them for

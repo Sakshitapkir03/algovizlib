@@ -95,6 +95,21 @@ reading the replica breaks the rule in 469 of 480 runs, the fix in 0. It depends
 the token on every read of the session (a second device without it breaks it, tested), and no failover; versions, not
 clock times, decide.
 
+**"The queue ate all the memory."** An upload service puts a thumbnail job on an in-memory queue for every upload; 4
+workers finish about 20 a second. Uploads come at 12 a second, then 30 a second for a minute. A thumbnail is useful for
+10 s after its upload (the upload page then shows a placeholder), and the process holds 64 MB plus 1 MB a job, 512 MB
+at most. With no bound the queue grows about 10 jobs a second; by Little's law a job's wait is about the queue ÷ the
+throughput, so Ana's job, joining 263 others, waits 13.1 s and comes out late; at 46 s the process runs out of memory
+and loses the 449 jobs it held, Ben's among them, with no one told. A bound of 100 keeps waits near 5 s and memory at
+168 MB, and the full-queue policy decides who pays: reject turns away 509 new uploads, each told at once; drop-oldest
+removes 509 jobs that had waited longest, each uploader told; block holds uploads upstream, so 409 users give up after
+5 s and 727 jobs finish late, because the deadline counts from the upload. The bound has to fit both the deadline (200
+at 20 a second) and memory (about 444): 200 breaks the deadline in 10 of 10 runs, 494 crashes in 10 of 10. Over seeds
+1–10 × 24/30/36 uploads a second × 20/40/60 s × 3/4/6 workers: no bound breaks a rule in 169 of 270 runs (85
+crashes), block 158, reject and drop-oldest 0 (rules: memory never passes its limit; every accepted job processed
+within 10 s of its upload or dropped with its uploader told). Autoscaling and durable queues are described, not
+simulated.
+
 **"One dependency hangs, everything hangs."** 100 requests a second reach a product-page service with 8 workers;
 20% also call the recommendations service, X. From 3 s X hangs for 5 s. With no timeout, each call holds a worker,
 all 8 are waiting on X within half a second, and product pages that never needed X go from all answered to 0 of 74 a

@@ -532,6 +532,79 @@ export type TraceSim = {
     setups: { name: string; timeoutMs: number | null; breaker: boolean; rule1: number; rule2: number }[];
     fixed: number;
   };
+  /**
+   * A queue's followed upload: the job, the jobs queued ahead of it, what the full-queue policy decided (queued,
+   * rejected, held by the producer, or queued with the oldest dropped), the queue's bound and policy, the workers, the
+   * service time and deadline, the oldest queued job; and, filled in once known, how long it waited to start and what
+   * became of it (left out of the tutor's description: a question may ask it).
+   */
+  queueJob?: {
+    event: "upload";
+    job: string;
+    person: string;
+    ahead: number;
+    decision: "queued" | "rejected" | "blocked" | "dropped-oldest";
+    dropped?: string;
+    oldest?: string;
+    bound: number | null;
+    policy: "reject" | "block" | "drop-oldest";
+    consumers: number;
+    serviceMs: number;
+    deadlineMs: number;
+    waitedMs?: number;
+    outcome?: "in-time" | "late" | "rejected" | "dropped" | "lost" | "abandoned";
+  };
+  /** Each full-queue policy at one bound on the same surge: what it lost, delayed, or turned away. */
+  queuePolicies?: {
+    bound: number;
+    costs: {
+      name: string;
+      bound: number | null;
+      policy: "reject" | "block" | "drop-oldest";
+      crashed: boolean;
+      lost: number;
+      late: number;
+      rejected: number;
+      dropped: number;
+      abandoned: number;
+      inTime: number;
+    }[];
+  };
+  /** The bound's size against the deadline (Little's law) and memory: runs over the seeds breaking a rule per bound. */
+  queueSizing?: {
+    policy: "reject" | "block" | "drop-oldest";
+    runs: number;
+    throughput: number;
+    deadlineCap: number;
+    memoryCap: number;
+    cases: { bound: number; memoryMb: number; broken: number; crashed: number }[];
+  };
+  /**
+   * A queue's two rules over a stated range (seeds × surge rates × surge lengths × worker counts) for each setup (no
+   * bound, and a bound with each full-queue policy): runs that crashed (rule 1) and runs that lost a job or finished one
+   * after its deadline (rule 2).
+   */
+  queueProof?: {
+    runs: number;
+    seeds: [number, number];
+    surges: number[];
+    lengths: number[];
+    consumers: number[];
+    baseRps: number;
+    bound: number;
+    serviceMs: number;
+    deadlineMs: number;
+    jobMb: number;
+    memoryLimitMb: number;
+    setups: {
+      name: string;
+      bound: number | null;
+      policy: "reject" | "block" | "drop-oldest";
+      rule1: number;
+      rule2: number;
+    }[];
+    fixed: number;
+  };
   ruleProof?: {
     runs: number;
     seeds: [number, number];

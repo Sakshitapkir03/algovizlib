@@ -1,0 +1,330 @@
+{
+  "id": "queues-runaway-queue",
+  "title": "The queue ate all the memory",
+  "concept": "Queues & backpressure",
+  "category": "system-design",
+  "summary": "An unbounded in-memory queue turns a surge of uploads into thumbnails that come too late, then a crash that loses every queued job; a bounded queue with a deliberate full-queue policy keeps every accepted job in time.",
+  "exampleSource": "problem-native",
+  "tags": [
+    "queues",
+    "backpressure",
+    "memory",
+    "Little's law"
+  ],
+  "takeaway": {
+    "pattern": "A bounded queue with a deliberate full-queue policy",
+    "summary": "Bound the queue so the longest wait (queue length ÷ throughput, Little's law) fits the deadline and memory, and choose what happens when it's full: reject, drop the oldest, or block.",
+    "timeComplexity": "A job waits about queue length ÷ throughput",
+    "spaceComplexity": "At most the bound's jobs in memory",
+    "whenToUse": [
+      "Any producer that can outrun its consumers, even briefly",
+      "Work that's only useful for a while after it's requested"
+    ]
+  },
+  "trace": {
+    "problem": "queues/runaway-queue",
+    "args": [
+      [
+        {
+          "label": "no bound",
+          "seed": 1,
+          "follow": [
+            {
+              "name": "Ana",
+              "atMs": 32000
+            },
+            {
+              "name": "Ben",
+              "atMs": 40000
+            }
+          ],
+          "bound": null
+        },
+        {
+          "label": "reject",
+          "seed": 1,
+          "follow": [
+            {
+              "name": "Cara",
+              "atMs": 20000,
+              "whenFull": true
+            }
+          ],
+          "bound": 100,
+          "policy": "reject"
+        },
+        {
+          "label": "drop oldest",
+          "seed": 1,
+          "follow": [
+            {
+              "name": "Dev",
+              "atMs": 25000,
+              "whenFull": true
+            }
+          ],
+          "bound": 100,
+          "policy": "drop-oldest"
+        }
+      ],
+      {
+        "seeds": [
+          1,
+          10
+        ],
+        "surges": [
+          24,
+          30,
+          36
+        ],
+        "lengths": [
+          20000,
+          40000,
+          60000
+        ],
+        "consumers": [
+          3,
+          4,
+          6
+        ]
+      }
+    ]
+  },
+  "generation": {
+    "promptVersion": "system-design-v3",
+    "provider": "claude-code",
+    "model": "claude-opus-5-5",
+    "generatedAt": "2026-11-29T04:53:02.766Z",
+    "repairAttempts": 0
+  },
+  "scenes": [
+    {
+      "id": "report",
+      "narration": "A photo site's upload service puts a thumbnail job on a queue for every photo, and 4 workers make about 20 thumbnails a second. Uploads normally come at 12 a second. Then a promotion brings 30 a second for a minute. Thumbnails arrive later and later, and then the thumbnail service crashes. Service times and memory are illustrative.",
+      "caption": "A surge of uploads: thumbnails come later and later, then the service crashes",
+      "durationInFrames": 732,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        }
+      ]
+    },
+    {
+      "id": "ana",
+      "narration": "Follow Ana. At 32.1 seconds her photo's job joins 263 queued jobs, and the 4 workers finish about 20 a second. By Little's law, a job's wait is about the queue's length divided by the throughput: 263 divided by 20, about 13 seconds. The upload page waits 10 seconds for a thumbnail and then shows a placeholder, so anything later is wasted work.",
+      "caption": "32.1 s: Ana's job joins 263 queued jobs, with no limit on the queue",
+      "durationInFrames": 792,
+      "traceStep": 6,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "queue",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "queue"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "climbing",
+      "narration": "Uploads keep coming faster than the workers finish them, so the queue grows by about 10 jobs a second, and every queued job holds its photo in memory. By 45 seconds the queue reached 423 jobs and 491 of 512 megabytes. A job joining it now waits about 21 seconds. In these 5 seconds, not one thumbnail was ready in time: 100 came out late.",
+      "caption": "40–45 s: 423 jobs queued, 491 of 512 MB, and not one thumbnail in time",
+      "durationInFrames": 816,
+      "traceStep": 10,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "jobs / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "memory",
+            "wait"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crash",
+      "narration": "Ana's thumbnail came out at 45.4 seconds, 13.3 seconds after her upload: too late to show. At 46 seconds the process needs 513 megabytes, past its 512 limit, and crashes. The 449 jobs it held are lost, Ben's among them, uploaded at 40 seconds. The queue lived only in memory, so nothing records them, and no one is told.",
+      "caption": "46 s: out of memory; the process crashes and 449 queued jobs are lost",
+      "durationInFrames": 744,
+      "traceStep": 13,
+      "elements": [
+        {
+          "id": "seq",
+          "enterAt": 0,
+          "type": "sequence",
+          "title": "no bound"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "queued",
+            "memory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idea",
+      "narration": "The fix: bound the queue, and decide what happens when it's full. Little's law says how big: at 20 jobs a second, 200 queued already means a 10-second wait, so a bound of 100 keeps every wait near 5 seconds. When it's full, there are three choices: reject the new upload, block the producer until there's room, or drop the oldest job. More workers raise the throughput, but they take time to start and depend on things with their own limits; a durable queue survives a crash, but its jobs still come out late. Neither replaces the bound.",
+      "caption": "Bound the queue, and decide what happens when it's full",
+      "durationInFrames": 1213,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "fix",
+          "enterAt": 0,
+          "type": "choice",
+          "chosen": "bound it, pick a policy",
+          "rejected": "let it grow",
+          "reason": "every wait stays under the deadline, and memory stays safe",
+          "label": "the queue"
+        }
+      ]
+    },
+    {
+      "id": "cara",
+      "narration": "Replay the same surge with a bound of 100 and reject. At 20.1 seconds Cara's photo finds the queue full, 100 of 100. The upload service gets an error at once and can tell Cara to try again later. Nothing is queued, and memory stays at 168 megabytes. If rejected uploads retried at once, they'd recreate a retry storm, so retries need backoff and a retry budget.",
+      "caption": "Same surge, max 100, reject: Cara's upload finds the queue full",
+      "durationInFrames": 840,
+      "traceStep": 19,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "queue",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "queue"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dev",
+      "narration": "Now with drop-oldest. At 25 seconds Dev's photo finds the queue full. The oldest queued job, J534, which has waited 3.4 seconds, is removed and its uploader told, and Dev's job, J634, joins the back of the queue. Fresh work goes in; the work that waited longest goes out.",
+      "caption": "Same surge, max 100, drop oldest: Dev's job arrives at a full queue",
+      "durationInFrames": 624,
+      "traceStep": 31,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "queue",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "queue"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "policies",
+      "narration": "On the same surge, at a bound of 100. With no bound, 449 jobs were lost and no one was told. Reject turned away 509 of the newest uploads, each told at once, and every accepted job was ready in time: use it when every job matters and the client can retry. Drop-oldest removed 509 jobs that had waited longest and kept fresh work in time: use it when only fresh data matters, like a live dashboard. Block held uploads upstream: 409 users gave up after 5 seconds, and 727 jobs finished late, because the deadline counts from the upload. Use it only when the producer can genuinely slow down without a user waiting.",
+      "caption": "Same surge: what each policy loses, delays, or turns away",
+      "durationInFrames": 1405,
+      "traceStep": 37,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "policies",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "policies"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sizing",
+      "narration": "The bound's size has to fit two limits. At 20 jobs a second, 200 queued already means a 10-second wait, and 512 megabytes at 1 megabyte a job hold about 444 jobs. Over seeds 1 to 10 with reject, a bound of 100 broke no rule; 200 broke one in all 10 runs, with jobs late; and 494 crashed in all 10.",
+      "caption": "The bound has to fit the deadline and memory: 100 holds, 200 is late",
+      "durationInFrames": 780,
+      "traceStep": 38,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "sizing",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "sizing"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "narration": "Checked over seeds 1 to 10, surges of 24, 30, and 36 uploads a second lasting 20, 40, and 60 seconds, and 3, 4, and 6 workers. With no bound, a rule broke in 169 of 270 runs, 85 of them crashes. Block broke the deadline rule in 158. Reject and drop-oldest, with a bound of 100, broke none. Each job takes about 200 milliseconds and 1 megabyte, the process has 512 megabytes, and a thumbnail is useful for 10 seconds after its upload.",
+      "caption": "Seeds 1–10 × 3 surges × 3 lengths × 3 worker counts: reject 0 of 270",
+      "durationInFrames": 1045,
+      "traceStep": 39,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "no-bound",
+            "reject"
+          ]
+        },
+        {
+          "id": "answer",
+          "enterAt": 0,
+          "type": "result",
+          "title": "Runs breaking a rule (the fix)",
+          "detail": "Seeds 1–10 × 24/30/36 per s × 20/40/60 s × 3/4/6 workers",
+          "showsAnswer": true,
+          "tone": "success"
+        }
+      ]
+    }
+  ]
+}

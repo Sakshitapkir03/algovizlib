@@ -387,7 +387,9 @@ describe("existing lessons and videos are unchanged", () => {
       }
     };
     walk("src/content/storyboards/generated");
-    const existing = files.filter((f) => !f.includes(`timeouts${path.sep}hanging-dependency`)).sort();
+    // Later lessons add their own files (each pins the rest in its own test).
+    const later = [`timeouts${path.sep}hanging-dependency`, `queues${path.sep}runaway-queue`];
+    const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
     for (const f of existing) h.update(f).update(readFileSync(f));
     expect([existing.length, h.digest("hex").slice(0, 16)]).toEqual([110, "b1e0b24ab0fac4da"]);
@@ -397,7 +399,7 @@ describe("existing lessons and videos are unchanged", () => {
     const h = createHash("sha256");
     const ids = storyboards
       .map((s) => s.id)
-      .filter((id) => id !== "timeouts-hanging-dependency")
+      .filter((id) => id !== "timeouts-hanging-dependency" && id !== "queues-runaway-queue")
       .sort();
     for (const id of ids) h.update(id).update(JSON.stringify(storyboards.find((s) => s.id === id)));
     expect([ids.length, h.digest("hex").slice(0, 16)]).toEqual([111, "14dbb5dbf9e86224"]);

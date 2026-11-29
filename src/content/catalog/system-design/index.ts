@@ -8,6 +8,7 @@ import { stampede } from "./lessons/caching/stampede";
 import { lostUpdate } from "./lessons/consistency/lost-update";
 import { slowServer } from "./lessons/load-balancing/slow-server";
 import { hangingDependency } from "./lessons/timeouts/hanging-dependency";
+import { runawayQueue } from "./lessons/queues/runaway-queue";
 import { vanishedComment } from "./lessons/replication/vanished-comment";
 import { topicGroups, topics } from "./topics";
 
@@ -44,14 +45,7 @@ export const lessons: readonly AnyLesson[] = [
   lostUpdate,
   chargedTwice,
   retryStorm,
-  planned(
-    "queues",
-    "runaway-queue",
-    "The queue ate all the memory",
-    "incident",
-    "Orders piled up until the queue's server ran out of memory.",
-    0,
-  ),
+  runawayQueue,
   planned(
     "rate-limiting",
     "noisy-client",

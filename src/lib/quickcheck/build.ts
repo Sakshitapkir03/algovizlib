@@ -7,6 +7,10 @@ import { breakerState, callReachesX } from "@/lib/sim/dependency";
 
 import {
   BREAKER_OPTIONS,
+  clearWait,
+  dropOptions,
+  FULL_OPTIONS,
+  waitOptions,
   callWaitOptions,
   callWaitWords,
   clearFinish,
@@ -158,6 +162,41 @@ const shownVersions = (step: TraceStep) =>
   (step.sim?.tables ?? []).flatMap((t) => t.rows.map((r) => r.cells[0])).filter((c) => /^v\d+$/.test(c));
 
 const KINDS: ((ctx: Ctx) => Made | undefined)[] = [
+  // A runaway queue. An upload that finds the queue full asks what drop-oldest removes, or what the policy does; one
+  // that's queued asks roughly how long it waits, only when the queue table's numbers settle it with a clear margin
+  // and agree with the wait the simulation recorded.
+  ({ step, scene }) => {
+    const q = step.sim?.queueJob;
+    if (!q || !scene.elements.some((x) => x.type === "data-table" && x.show.includes("queue")))
+      return undefined;
+    if (q.decision === "dropped-oldest" && q.oldest) {
+      const options = dropOptions(q.oldest, q.job);
+      return made(
+        `The queue is full and ${q.person}'s job ${q.job} arrives. Which job does drop-oldest remove?`,
+        Object.values(options),
+        options.oldest,
+        { kind: "drop-which" },
+      );
+    }
+    if (q.decision !== "queued" && q.bound !== null)
+      return made(
+        `The queue is full (${q.ahead} of ${q.bound}). What happens to ${q.person}'s upload?`,
+        Object.values(FULL_OPTIONS),
+        FULL_OPTIONS[q.decision],
+        { kind: "full-queue" },
+      );
+    if (q.decision !== "queued" || q.waitedMs === undefined) return undefined;
+    const range = clearWait(q.ahead, q.consumers, q.serviceMs, q.waitedMs, q.deadlineMs);
+    if (range === undefined) return undefined;
+    const throughput = Math.round(((q.consumers * 1000) / q.serviceMs) * 10) / 10;
+    const options = waitOptions(q.deadlineMs);
+    return made(
+      `${q.person}'s job joins ${q.ahead} queued jobs, and the workers finish ${throughput} jobs a second. Roughly how long will it wait to start?`,
+      options,
+      options[range],
+      { kind: "queue-wait" },
+    );
+  },
   // A hanging dependency. A product page queued while every worker waits on X asks why it waits; a call under a
   // breaker asks whether it reaches X; the breaker closing after its trial asks the breaker's state.
   ({ step, scene }) => {

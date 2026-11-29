@@ -362,6 +362,18 @@ export function describeStep(step: TraceStep, index: number): string {
             ? `keys expire at: ${(s.stampede.expires ?? []).map((x) => `${x.key} ${x.at} ms`).join(", ")}`
             : `${s.stampede.request} misses ${s.stampede.key} and ${s.stampede.action === "wait" ? "waits for the fetch already running" : "queries the database"} (single-flight ${s.stampede.singleFlight ? "on" : "off"}; fetches of this key already sent: ${s.stampede.inflightNode} from this node, ${s.stampede.inflightAll} in all)`
           : "",
+        s.queueJob
+          ? `${s.queueJob.person}'s upload ${s.queueJob.job} arrives with ${s.queueJob.ahead} jobs queued ahead of it (queue ${s.queueJob.bound === null ? "with no limit" : `bounded at ${s.queueJob.bound}, policy when full: ${s.queueJob.policy}`}); ${s.queueJob.decision === "queued" ? "it is queued" : s.queueJob.decision === "rejected" ? "it is rejected and the upload service told at once" : s.queueJob.decision === "blocked" ? "the upload service holds it until there's room" : `the oldest queued job ${s.queueJob.dropped} is dropped and it is queued`}; ${s.queueJob.consumers} workers at about ${s.queueJob.serviceMs} ms a job; deadline ${s.queueJob.deadlineMs} ms after upload${s.queueJob.oldest ? `; oldest queued job ${s.queueJob.oldest}` : ""}`
+          : "",
+        s.queuePolicies
+          ? `each full-queue policy at a bound of ${s.queuePolicies.bound} on the same surge: ${s.queuePolicies.costs.map((c) => `${c.name}: ${c.crashed ? `crashed, ${c.lost} lost` : "no crash"}, ${c.late} late, ${c.rejected} rejected, ${c.dropped} dropped, ${c.abandoned} uploads given up, ${c.inTime} in time`).join("; ")}`
+          : "",
+        s.queueSizing
+          ? `bound sizes with ${s.queueSizing.policy} over ${s.queueSizing.runs} seeds (the deadline allows about ${s.queueSizing.deadlineCap} queued at ${s.queueSizing.throughput} jobs/s, memory about ${s.queueSizing.memoryCap}): ${s.queueSizing.cases.map((c) => `bound ${c.bound} (${c.memoryMb} MB) broke a rule in ${c.broken}, crashed in ${c.crashed}`).join("; ")}`
+          : "",
+        s.queueProof
+          ? `rules checked over seeds ${s.queueProof.seeds[0]}–${s.queueProof.seeds[1]} × surges ${s.queueProof.surges.join("/")} uploads/s × ${s.queueProof.lengths.join("/")} ms × ${s.queueProof.consumers.join("/")} workers: ${s.queueProof.setups.map((x) => `${x.name}: crashed in ${x.rule1}, lost or late jobs in ${x.rule2} of ${s.queueProof!.runs}`).join("; ")}`
+          : "",
         s.dependency
           ? `${s.dependency.event === "arrive" ? `${s.dependency.person}'s request ${s.dependency.request} arrives (${s.dependency.needsX ? "needs X" : "doesn't need X"}) with ${s.dependency.ahead} requests ahead of it` : s.dependency.event === "call" ? `${s.dependency.person}'s call to X ${s.dependency.reaches ? (s.dependency.trial ? "goes through as the breaker's trial" : "goes through to X") : "fails fast with the fallback (no recommendations)"}` : `the circuit breaker turns ${s.dependency.to}${s.dependency.request ? ` (${s.dependency.request})` : ""}`}; workers ${s.dependency.service.busy}/${s.dependency.service.workers} busy, ${s.dependency.service.onX} waiting on X, ${s.dependency.service.queue} queued; X ${s.dependency.service.hanging ? "hanging" : "healthy"}; call timeout ${s.dependency.timeoutMs === null ? "none" : `${s.dependency.timeoutMs} ms`}; ${s.dependency.breaker.on ? `breaker: ${s.dependency.breaker.failures} failures in a row of ${s.dependency.breaker.threshold}, ${s.dependency.breaker.openedAt === null ? "not open" : `opened at ${s.dependency.breaker.openedAt} ms`}, cooldown ${s.dependency.breaker.cooldownMs} ms${s.dependency.breaker.trial ? ", a trial call out" : ""}` : "no breaker"}`
           : "",

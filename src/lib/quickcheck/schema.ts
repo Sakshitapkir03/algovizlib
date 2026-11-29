@@ -105,7 +105,55 @@ export const quickCheckClaimSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("breaker-state") }),
   /** Hanging dependency: "How long does the worker wait on X?" (`callWaitOptions`). */
   z.object({ kind: z.literal("call-wait") }),
+  /** Runaway queue: "Roughly how long will Ana's job wait to start?" (`waitOptions`, asked only when clear). */
+  z.object({ kind: z.literal("queue-wait") }),
+  /** Runaway queue: "The queue is full. What happens to Cara's upload?" (`FULL_OPTIONS`). */
+  z.object({ kind: z.literal("full-queue") }),
+  /** Runaway queue: "Which job does drop-oldest remove?" (`dropOptions`). */
+  z.object({ kind: z.literal("drop-which") }),
 ]);
+
+/** A queued job's wait, in three ranges around the deadline: under half of it, half to all of it, past it. */
+export const waitOptions = (deadlineMs: number) => {
+  const s = (ms: number) => `${ms / 1000} s`;
+  return [`Under ${s(deadlineMs / 2)}`, `${s(deadlineMs / 2)} to ${s(deadlineMs)}`, `Over ${s(deadlineMs)}`];
+};
+/** Which range a wait falls in with a clear margin (at most 0.4×, 0.6–0.8×, at least 1.2× the deadline), else none. */
+export const clearWaitRange = (ms: number, deadlineMs: number) =>
+  ms <= 0.4 * deadlineMs
+    ? 0
+    : ms >= 0.6 * deadlineMs && ms <= 0.8 * deadlineMs
+      ? 1
+      : ms >= 1.2 * deadlineMs
+        ? 2
+        : undefined;
+/**
+ * The range a job's wait to start falls in, when the numbers on screen (jobs ahead, workers, the time a job takes)
+ * give an estimate (ahead × time ÷ workers, Little's law) in the same range, with a clear margin, as the wait the
+ * simulation recorded; otherwise none, and the question isn't asked.
+ */
+export function clearWait(
+  ahead: number,
+  consumers: number,
+  serviceMs: number,
+  waitedMs: number,
+  deadlineMs: number,
+) {
+  const estimate = clearWaitRange((ahead * serviceMs) / consumers, deadlineMs);
+  return estimate !== undefined && estimate === clearWaitRange(waitedMs, deadlineMs) ? estimate : undefined;
+}
+/** What happens to an upload that finds the queue full, by the policy's decision. */
+export const FULL_OPTIONS = {
+  rejected: "It's rejected at once",
+  blocked: "It waits for room",
+  "dropped-oldest": "It's queued; the oldest is dropped",
+} as const;
+/** Which job drop-oldest removes. */
+export const dropOptions = (oldest: string, arriving: string) => ({
+  oldest: `${oldest}, the oldest queued`,
+  arriving: `${arriving}, the one arriving`,
+  random: "A random queued job",
+});
 
 /** Why a request that doesn't need X waits in the queue. */
 export const WAIT_REASON_OPTIONS = {

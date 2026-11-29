@@ -188,6 +188,16 @@ export const lessonSchema = z.object({
       }),
     )
     .default([]),
+  /** Other system design lessons the learner should see next to this one, each with the one sentence that says why. */
+  relatedLessons: z
+    .array(
+      z.object({
+        topicSlug: slug,
+        slug,
+        reason: nonEmpty.max(160).regex(/^[^.!?]*[.!?]$/, "one sentence, ending with a period"),
+      }),
+    )
+    .default([]),
   tags: z.array(nonEmpty).default([]),
 });
 

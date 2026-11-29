@@ -372,6 +372,7 @@ describe("existing lessons and videos are unchanged", () => {
       `caching${path.sep}stampede`,
       `idempotency${path.sep}retry-storm`,
       `timeouts${path.sep}hanging-dependency`,
+      `queues${path.sep}runaway-queue`,
     ];
     const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
@@ -390,6 +391,7 @@ describe("existing lessons and videos are unchanged", () => {
             "caching-stampede",
             "idempotency-retry-storm",
             "timeouts-hanging-dependency",
+            "queues-runaway-queue",
           ].includes(id),
       )
       .sort();

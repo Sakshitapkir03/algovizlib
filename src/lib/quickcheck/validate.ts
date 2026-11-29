@@ -2,9 +2,15 @@ import { applyOperator, type Storyboard } from "@/lib/storyboard";
 import type { Trace, TraceStep } from "@/lib/traces/types";
 
 import { breakerState, callReachesX } from "@/lib/sim/dependency";
+import { onFull } from "@/lib/sim/queues";
 
 import {
   BREAKER_OPTIONS,
+  clearWait,
+  clearWaitRange,
+  dropOptions,
+  FULL_OPTIONS,
+  waitOptions,
   callWaitWords,
   clearFinish,
   DECISION_OPTIONS,
@@ -429,6 +435,37 @@ function truth(
       if (!fits) throw new Error("the recorded wait doesn't follow the policy");
       const named = Object.entries(retryWaitOptions(max)).find(([, words]) => words === option)?.[0];
       return named === undefined ? undefined : named === r.policy;
+    }
+    case "queue-wait": {
+      const q = step.sim?.queueJob;
+      if (q?.decision !== "queued" || q.waitedMs === undefined) return undefined;
+      // The answer is the wait that happened; the question is fair only when the estimate from the numbers on screen
+      // (jobs ahead × the time a job takes ÷ workers) lands in the same range with a clear margin.
+      const estimate = clearWaitRange((q.ahead * q.serviceMs) / q.consumers, q.deadlineMs);
+      if (estimate === undefined)
+        throw new Error("the numbers on screen don't settle the wait with a clear margin");
+      const range = clearWait(q.ahead, q.consumers, q.serviceMs, q.waitedMs, q.deadlineMs);
+      if (range === undefined)
+        throw new Error("the estimate from the numbers on screen disagrees with what happened");
+      const at = waitOptions(q.deadlineMs).indexOf(option);
+      return at === -1 ? undefined : at === range;
+    }
+    case "full-queue": {
+      const q = step.sim?.queueJob;
+      if (!q || q.bound === null) return undefined;
+      if (q.ahead < q.bound) throw new Error("the queue isn't full");
+      // A full queue: reject turns the upload away, block holds it, drop-oldest queues it and drops the oldest.
+      if (onFull(q.bound, q.policy, q.ahead) !== q.decision)
+        throw new Error("the upload didn't get what the policy decides");
+      const named = Object.entries(FULL_OPTIONS).find(([, words]) => words === option)?.[0];
+      return named === undefined ? undefined : named === q.decision;
+    }
+    case "drop-which": {
+      const q = step.sim?.queueJob;
+      if (q?.decision !== "dropped-oldest" || !q.oldest) return undefined;
+      if (q.dropped !== q.oldest) throw new Error("the job dropped wasn't the oldest queued");
+      const named = Object.entries(dropOptions(q.oldest, q.job)).find(([, words]) => words === option)?.[0];
+      return named === undefined ? undefined : named === "oldest";
     }
     case "why-waiting": {
       const d = step.sim?.dependency;

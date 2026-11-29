@@ -32,6 +32,7 @@ const PANELS = {
     ssr: false,
     loading,
   }),
+  "queues/runaway-queue": dynamic(() => import("./queue-scenario-panel"), { ssr: false, loading }),
 } as const;
 
 /**

@@ -73,6 +73,10 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
   const trace = storyboard?.trace ? runTrace(storyboard.trace.problem, storyboard.trace.args) : undefined;
   const summary = trace?.steps.at(-1)?.sim;
   const proof = summary?.proof;
+  const relatedLessons = lesson.relatedLessons.flatMap(({ topicSlug, slug: s, reason }) => {
+    const other = getLesson(topicSlug, s);
+    return other ? [{ other, reason }] : [];
+  });
   const related = lesson.relatedPatterns.flatMap(({ slug: s, reason }) => {
     const pattern = getPattern(s);
     return pattern ? [{ pattern, reason }] : [];
@@ -174,6 +178,18 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
                 {summary.stampedeProof.fixed === 0 ? "✓" : "✕"} (needs one app node or coordinated
                 single-flight, a fetch that succeeds, and jittered TTLs)
               </p>
+            ) : summary?.queueProof ? (
+              <p className="font-mono text-xs">
+                Over seeds {summary.queueProof.seeds[0]}–{summary.queueProof.seeds[1]} × surges of{" "}
+                {summary.queueProof.surges.join(", ")} uploads a second ×{" "}
+                {summary.queueProof.lengths.map((ms) => `${ms / 1000} s`).join(", ")} ×{" "}
+                {summary.queueProof.consumers.join(", ")} workers: rule 1 · rule 2 broken in{" "}
+                {summary.queueProof.setups
+                  .map((x) => `${x.rule1} · ${x.rule2} of ${summary.queueProof!.runs} (${x.name})`)
+                  .join(", ")}{" "}
+                {summary.queueProof.fixed === 0 ? "✓" : "✕"} (a bound of {summary.queueProof.bound} jobs; a
+                thumbnail is useful for {summary.queueProof.deadlineMs / 1000} s after its upload)
+              </p>
             ) : summary?.dependencyProof ? (
               <p className="font-mono text-xs">
                 Over seeds {summary.dependencyProof.seeds[0]}–{summary.dependencyProof.seeds[1]} × hangs of{" "}
@@ -268,6 +284,25 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
             ))}
           </ul>
         </Section>
+
+        {relatedLessons.length > 0 && (
+          <Section title="Related lessons">
+            <ul className="space-y-2">
+              {relatedLessons.map(({ other, reason }) => (
+                <li key={lessonKey(other)} className="text-sm">
+                  <Link
+                    href={lessonHref(other)}
+                    prefetch={true}
+                    className="rounded-md border px-2.5 py-1 font-mono text-xs hover:bg-muted/50"
+                  >
+                    {other.title}
+                  </Link>{" "}
+                  <span className="text-muted-foreground">{reason}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
 
         {related.length > 0 && (
           <Section title="Related DSA patterns">
