@@ -61,6 +61,7 @@ import heapKthLargestElementInAnArray from "./heap/kth-largest-element-in-an-arr
 import heapLastStoneWeight from "./heap/last-stone-weight.json";
 import heapTopKFrequentElements from "./heap/top-k-frequent-elements.json";
 import idempotencyChargedTwice from "./idempotency/charged-twice.json";
+import idempotencyRetryStorm from "./idempotency/retry-storm.json";
 import intervalsInsertInterval from "./intervals/insert-interval.json";
 import intervalsMeetingRooms from "./intervals/meeting-rooms.json";
 import intervalsMergeIntervals from "./intervals/merge-intervals.json";
@@ -173,6 +174,7 @@ export const generatedStoryboards: Readonly<Record<string, Storyboard>> = {
   "heap/last-stone-weight": loadStoryboard(heapLastStoneWeight),
   "heap/top-k-frequent-elements": loadStoryboard(heapTopKFrequentElements),
   "idempotency/charged-twice": loadStoryboard(idempotencyChargedTwice),
+  "idempotency/retry-storm": loadStoryboard(idempotencyRetryStorm),
   "intervals/insert-interval": loadStoryboard(intervalsInsertInterval),
   "intervals/meeting-rooms": loadStoryboard(intervalsMeetingRooms),
   "intervals/merge-intervals": loadStoryboard(intervalsMergeIntervals),

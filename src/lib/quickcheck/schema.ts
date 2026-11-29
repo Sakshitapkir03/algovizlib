@@ -91,7 +91,33 @@ export const quickCheckClaimSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fetch-or-wait") }),
   /** Stampede: "Do these keys expire together?": Yes / No. */
   z.object({ kind: z.literal("expire-together") }),
+  /** Retry storm: "Will R426 finish before Ana gives up?": Yes / No, the outcome the simulation recorded. */
+  z.object({ kind: z.literal("finish-in-time") }),
+  /** Retry storm: "Is R602 an original request or a retry?" (`ORIGIN_OPTIONS`). */
+  z.object({ kind: z.literal("original-or-retry") }),
+  /** Retry storm: "How long does the client wait before retry 1?" (`retryWaitOptions`). */
+  z.object({ kind: z.literal("retry-wait") }),
 ]);
+
+/** A request as the service sees it. */
+export const ORIGIN_OPTIONS = { original: "An original request", retry: "A retry" } as const;
+
+/** The three waits a retry policy can set before retry k, with `maxMs` = the backoff base × 2^k. */
+export const retryWaitOptions = (maxMs: number) => ({
+  immediate: "No wait: at once",
+  backoff: `Exactly ${maxMs} ms`,
+  jitter: `A random time up to ${maxMs} ms`,
+});
+
+/**
+ * The quick estimate a viewer can make from what's on screen: the requests ahead of this one are worked `workers` at a
+ * time, about `serviceMs` each, and then this one. "Yes" when it's at most half the timeout, "No" when it's at least
+ * twice the timeout, and undefined (too close to call: don't ask) in between.
+ */
+export function clearFinish(ahead: number, workers: number, serviceMs: number, timeoutMs: number) {
+  const estimate = (Math.floor(ahead / workers) + 1) * serviceMs;
+  return estimate <= timeoutMs / 2 ? true : estimate >= 2 * timeoutMs ? false : undefined;
+}
 
 /** A miss's two paths under single-flight. */
 export const FETCH_OPTIONS = { fetch: "It queries the database", wait: "It waits for that fetch" } as const;

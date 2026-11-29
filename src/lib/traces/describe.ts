@@ -362,6 +362,25 @@ export function describeStep(step: TraceStep, index: number): string {
             ? `keys expire at: ${(s.stampede.expires ?? []).map((x) => `${x.key} ${x.at} ms`).join(", ")}`
             : `${s.stampede.request} misses ${s.stampede.key} and ${s.stampede.action === "wait" ? "waits for the fetch already running" : "queries the database"} (single-flight ${s.stampede.singleFlight ? "on" : "off"}; fetches of this key already sent: ${s.stampede.inflightNode} from this node, ${s.stampede.inflightAll} in all)`
           : "",
+        s.retry
+          ? `${s.retry.user}'s client (${s.retry.policy === "immediate" ? "retries at once" : s.retry.policy === "backoff" ? `exponential backoff from ${s.retry.backoffMs} ms` : `backoff with jitter from ${s.retry.backoffMs} ms`}${s.retry.budget ? ", retry budget" : ", no retry budget"}; gives up after ${s.retry.timeoutMs} ms): ${
+              s.retry.event === "send"
+                ? `sends ${s.retry.request}, ${s.retry.attempt ? `retry ${s.retry.attempt}` : "the original request"}, with ${s.retry.ahead} requests ahead of it in the queue, ${s.retry.workers} workers, about ${s.retry.serviceMs} ms per request now`
+                : s.retry.event === "give-up"
+                  ? `gives up on ${s.retry.request}, which stays in the queue`
+                  : s.retry.event === "wait"
+                    ? `waits ${s.retry.waitMs} ms (at most ${s.retry.maxMs} ms) before retry ${s.retry.retry}`
+                    : s.retry.event === "refused"
+                      ? `retry ${s.retry.retry} refused by the budget, so the user gets an error now`
+                      : `${s.retry.request} ${s.retry.outcome === "answered" ? "answered in time" : s.retry.outcome === "shed" ? "dropped by the service unworked" : "finished after the caller gave up (wasted)"}`
+            }`
+          : "",
+        s.retryCost
+          ? `the budget's cost: ${s.retryCost.refused} of ${s.retryCost.users} users refused a retry; ${s.retryCost.wouldHave} of the ${s.retryCost.failed} who failed would have been answered without a budget; errors after ${s.retryCost.failAfterMs} ms on average (${s.retryCost.baseline.failAfterMs} ms retrying at once); ${s.retryCost.answered} answered (${s.retryCost.baseline.answered} retrying at once)`
+          : "",
+        s.retryProof
+          ? `rules checked over seeds ${s.retryProof.seeds[0]}–${s.retryProof.seeds[1]} × slowdowns ${s.retryProof.slowdowns.join("/")} ms × ${s.retryProof.rps.join("/")} requests/s: ${s.retryProof.setups.map((x) => `${x.name}: recovery rule broken in ${x.rule1}, traffic rule in ${x.rule2} of ${s.retryProof!.runs}`).join("; ")}`
+          : "",
         s.stampedeProof
           ? `rules checked over seeds ${s.stampedeProof.seeds[0]}–${s.stampedeProof.seeds[1]} × ${s.stampedeProof.rps.join("/")} pages/s × ${s.stampedeProof.keys.join("/")} keys: ${s.stampedeProof.setups.map((x) => `${x.name}: rule 1 broken in ${x.rule1}, rule 2 in ${x.rule2} of ${s.stampedeProof!.runs}`).join("; ")}`
           : "",

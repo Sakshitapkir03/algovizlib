@@ -4,8 +4,11 @@ import type { Trace, TraceStep } from "@/lib/traces/types";
 import { pointerSubject } from "@/lib/tutor/suggestions";
 
 import {
+  clearFinish,
   DECISION_OPTIONS,
   FETCH_OPTIONS,
+  ORIGIN_OPTIONS,
+  retryWaitOptions,
   MAX_CHECKS,
   p99Trend,
   P99_OPTIONS,
@@ -148,6 +151,47 @@ const shownVersions = (step: TraceStep) =>
   (step.sim?.tables ?? []).flatMap((t) => t.rows.map((r) => r.cells[0])).filter((c) => /^v\d+$/.test(c));
 
 const KINDS: ((ctx: Ctx) => Made | undefined)[] = [
+  // A retry storm. A followed request asks whether it finishes in time when the numbers on screen settle it with a
+  // clear margin and agree with what the simulation recorded, else whether it's a retry; a wait asks how long.
+  ({ step, scene }) => {
+    const r = step.sim?.retry;
+    if (!r || !scene.elements.some((x) => x.type === "sequence" || x.type === "data-table")) return undefined;
+    if (r.event === "wait" && r.retry !== undefined && r.maxMs !== undefined) {
+      const options = retryWaitOptions(r.policy === "immediate" ? r.backoffMs * 2 ** r.retry : r.maxMs);
+      return made(
+        `${r.user}'s client gave up on that request. How long does it wait before retry ${r.retry}?`,
+        Object.values(options),
+        options[r.policy],
+        { kind: "retry-wait" },
+      );
+    }
+    if (r.event !== "send" || !r.request || r.attempt === undefined) return undefined;
+    // The service table shows the queue ahead, the workers, the time per request now, and the timeout.
+    const table = scene.elements.some((x) => x.type === "data-table" && x.show.includes("service"));
+    if (
+      r.ahead !== undefined &&
+      r.workers !== undefined &&
+      r.serviceMs !== undefined &&
+      r.outcome !== undefined &&
+      table
+    ) {
+      const clear = clearFinish(r.ahead, r.workers, r.serviceMs, r.timeoutMs);
+      const finished = r.outcome === "answered";
+      if (clear !== undefined && clear === finished)
+        return made(
+          `${r.request} joins the queue. Will it finish before ${r.user} gives up on it?`,
+          YES_NO,
+          finished ? "Yes" : "No",
+          { kind: "finish-in-time" },
+        );
+    }
+    return made(
+      `${r.request} from ${r.user} reaches the service. Is it an original request or a retry?`,
+      Object.values(ORIGIN_OPTIONS),
+      r.attempt > 0 ? ORIGIN_OPTIONS.retry : ORIGIN_OPTIONS.original,
+      { kind: "original-or-retry" },
+    );
+  },
   // A cache stampede. A deploy asks whether its keys expire together; a miss under single-flight asks fetch or wait;
   // a duplicate miss without it asks how many fetches of the key the database now has.
   ({ step, scene }) => {

@@ -174,6 +174,18 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
                 {summary.stampedeProof.fixed === 0 ? "✓" : "✕"} (needs one app node or coordinated
                 single-flight, a fetch that succeeds, and jittered TTLs)
               </p>
+            ) : summary?.retryProof ? (
+              <p className="font-mono text-xs">
+                Over seeds {summary.retryProof.seeds[0]}–{summary.retryProof.seeds[1]} × slowdowns of{" "}
+                {summary.retryProof.slowdowns.map((ms) => `${ms / 1000} s`).join(", ")} ×{" "}
+                {summary.retryProof.rps.join(", ")} requests a second, {summary.retryProof.workers} workers:
+                rule 1 · rule 2 broken in{" "}
+                {summary.retryProof.setups
+                  .map((x) => `${x.rule1} · ${x.rule2} of ${summary.retryProof!.runs} (${x.name})`)
+                  .join(", ")}{" "}
+                {summary.retryProof.fixed === 0 ? "✓" : "✕"} (assumes every client follows the policy and the
+                budget is shared by all of them)
+              </p>
             ) : summary?.cacheProof ? (
               <p className="font-mono text-xs">
                 Every interleaving of one writer and{" "}

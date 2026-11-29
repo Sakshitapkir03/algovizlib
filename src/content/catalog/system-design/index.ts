@@ -2,6 +2,7 @@ import { definePlannedLesson, type AnyLesson } from "@/lib/catalog";
 
 import { oneServer } from "./lessons/estimates/one-server";
 import { chargedTwice } from "./lessons/idempotency/charged-twice";
+import { retryStorm } from "./lessons/idempotency/retry-storm";
 import { stalePrice } from "./lessons/caching/stale-price";
 import { stampede } from "./lessons/caching/stampede";
 import { lostUpdate } from "./lessons/consistency/lost-update";
@@ -41,14 +42,7 @@ export const lessons: readonly AnyLesson[] = [
   ),
   lostUpdate,
   chargedTwice,
-  planned(
-    "idempotency",
-    "retry-storm",
-    "Retries made the outage worse",
-    "incident",
-    "A 30-second blip turned into a 20-minute outage.",
-    1,
-  ),
+  retryStorm,
   planned(
     "queues",
     "runaway-queue",

@@ -305,6 +305,7 @@ describe("existing lessons and videos are unchanged", () => {
       `consistency${path.sep}lost-update`,
       `caching${path.sep}stale-price`,
       `caching${path.sep}stampede`,
+      `idempotency${path.sep}retry-storm`,
     ];
     const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");

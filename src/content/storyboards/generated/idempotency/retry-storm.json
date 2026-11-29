@@ -1,0 +1,311 @@
+{
+  "id": "idempotency-retry-storm",
+  "title": "Retries made the outage worse",
+  "concept": "Idempotency & retries",
+  "category": "system-design",
+  "summary": "Clients that retry at once after a timeout bury a briefly slow service in requests nobody waits for, and the outage outlasts the slowdown; a retry budget with backoff and jitter lets it recover.",
+  "exampleSource": "problem-native",
+  "tags": [
+    "retries",
+    "retry storm",
+    "backoff",
+    "load"
+  ],
+  "takeaway": {
+    "pattern": "Retry budget + backoff with jitter",
+    "summary": "Cap retries at a small share of real requests and wait a random, growing time before each one, so a slow service gets a little extra traffic instead of several times its load.",
+    "timeComplexity": "Traffic at most about (1 + budget) × the real requests, whatever fails",
+    "spaceComplexity": "One shared token count per client pool",
+    "whenToUse": [
+      "Any client that retries calls to a service that can slow down or fail",
+      "Services whose queues can grow past the callers' timeouts"
+    ]
+  },
+  "trace": {
+    "problem": "idempotency/retry-storm",
+    "args": [
+      [
+        {
+          "label": "at once",
+          "seed": 1,
+          "rps": 100,
+          "retries": 3,
+          "followAtMs": 4400,
+          "policy": "immediate",
+          "budget": false
+        },
+        {
+          "label": "budget",
+          "seed": 1,
+          "rps": 100,
+          "retries": 3,
+          "followAtMs": 4400,
+          "policy": "jitter",
+          "budget": true
+        }
+      ],
+      {
+        "seeds": [
+          1,
+          10
+        ],
+        "slowdowns": [
+          1000,
+          2000,
+          4000
+        ],
+        "rps": [
+          60,
+          80,
+          100
+        ]
+      }
+    ]
+  },
+  "generation": {
+    "promptVersion": "system-design-v3",
+    "provider": "claude-code",
+    "model": "claude-opus-5-5",
+    "generatedAt": "2026-11-29T00:00:43.625Z",
+    "repairAttempts": 3
+  },
+  "scenes": [
+    {
+      "id": "report",
+      "narration": "A service answers 100 requests a second with 8 workers, about 160 a second of capacity. At 3 seconds the database it calls hiccups for 2 seconds, and every request takes four times as long. The database recovers. The service doesn't. Service times are illustrative.",
+      "caption": "A 2-second slowdown, and an outage that outlasts it",
+      "durationInFrames": 576,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        }
+      ]
+    },
+    {
+      "id": "first",
+      "narration": "Follow Ana. At 4.4 seconds she sends R426. 82 requests are ahead of it in the queue, and during the slowdown 8 workers take about 200 milliseconds each. Her client gives up after 1 second.",
+      "caption": "Ana sends R426: 82 requests ahead, 8 workers at ~200 ms, gives up after 1 s",
+      "durationInFrames": 456,
+      "traceStep": 3,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "service",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "service",
+            "tries"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "narration": "R426 doesn't make it. After 1 second Ana's client gives up and sends R602 straight away. R426 is still in the queue, so the service now holds two of Ana's requests, and R602 waits behind 177 others. The service can't tell a retry from a new request.",
+      "caption": "Ana's client gives up and sends R602 at once; R426 is still in the queue",
+      "durationInFrames": 600,
+      "traceStep": 8,
+      "elements": [
+        {
+          "id": "seq",
+          "enterAt": 0,
+          "type": "sequence",
+          "title": "at once"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "ahead",
+            "busy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "storm",
+      "narration": "The database recovered at 5 seconds, yet two seconds later the service gets 108 real requests and 294 retries a second. Its workers are 100 percent busy, finishing 161 requests whose callers had already given up, and not one answer arrives in time. The retries alone keep the outage going.",
+      "caption": "2 s after the slowdown: 108 real requests, 294 retries, 0 answered in time",
+      "durationInFrames": 636,
+      "traceStep": 19,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "requests / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "retries",
+            "goodput",
+            "wasted"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idea",
+      "narration": "Two fixes on the client. Backoff with jitter waits a random time, up to 100 milliseconds times 2 to the k, before retry k. A retry budget keeps retries to 10 percent of requests; with no budget left, the client returns the error at once. On the service, a third: drop queued requests whose caller has already given up.",
+      "caption": "Wait a random, growing time, and keep retries to a small share",
+      "durationInFrames": 744,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "fix",
+          "enterAt": 0,
+          "type": "choice",
+          "chosen": "wait, within a budget",
+          "rejected": "retry at once, always",
+          "reason": "retries stay a small share of traffic, so the queue can drain",
+          "label": "after a timeout"
+        }
+      ]
+    },
+    {
+      "id": "wait",
+      "narration": "Replay the same hiccup with backoff, jitter, and a retry budget. R426 times out again. This time Ana's client waits a random time up to 200 milliseconds before her first retry, 165 milliseconds as it happens, and the budget has room for it.",
+      "caption": "Same hiccup: R426 times out, and Ana's client waits before retrying",
+      "durationInFrames": 552,
+      "traceStep": 33,
+      "elements": [
+        {
+          "id": "seq",
+          "enterAt": 0,
+          "type": "sequence",
+          "title": "budget"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "queue",
+            "timeout"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recovered",
+      "narration": "Retries stay a trickle, 8 a second just after the slowdown and then none. From 6 seconds the workers clear the backlog and 158 answers arrive in time in one second. Ana's retry, R550, was answered at 6.2 seconds.",
+      "caption": "6–7 s: no retries, 158 answered in time while the backlog drains",
+      "durationInFrames": 504,
+      "traceStep": 39,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "requests / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "retries",
+            "goodput"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shed",
+      "narration": "Shedding helps further: the request carries its deadline, and a worker drops one whose caller has already given up. Over seeds 1 to 10, the fixes bring goodput back within 1 second of the slowdown ending, and with shedding at once. At 120 requests a second with a 4-second slowdown the backlog outlasts the budget: no recovery within 10 seconds, but 1 second with shedding.",
+      "caption": "Shedding expired requests drains the backlog faster, even past the budget",
+      "durationInFrames": 816,
+      "traceStep": 43,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "shed",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "shed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cost",
+      "narration": "The budget has a cost. 97 of 1,507 users get an error because it refused their retry, and 1 of them would have been answered by retrying anyway. Their error comes after 1.1 seconds instead of 4. Overall, 1,410 users get an answer instead of 338.",
+      "caption": "The cost: 97 users refused a retry get an error sooner",
+      "durationInFrames": 588,
+      "traceStep": 44,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "cost",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "cost"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "narration": "Checked over seeds 1 to 10, slowdowns of 1, 2, and 4 seconds, and 60, 80, and 100 requests a second: retrying at once broke a rule in 39 of 90 runs, and backoff with jitter alone in 41. With the retry budget, with or without jitter, no run broke either rule. It assumes every client follows the policy and shares the budget.",
+      "caption": "Seeds 1–10 × 3 slowdowns × 3 traffic levels: no fix 39 broken, the fix 0 of 90",
+      "durationInFrames": 792,
+      "traceStep": 45,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "no-fix",
+            "both"
+          ]
+        },
+        {
+          "id": "answer",
+          "enterAt": 0,
+          "type": "result",
+          "title": "Runs breaking a rule (the fix)",
+          "detail": "Seeds 1–10 × 1, 2, 4 s slowdowns × 60/80/100 req/s",
+          "showsAnswer": true,
+          "tone": "success"
+        }
+      ]
+    }
+  ]
+}

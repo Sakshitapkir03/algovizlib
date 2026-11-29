@@ -2,8 +2,11 @@ import { applyOperator, type Storyboard } from "@/lib/storyboard";
 import type { Trace, TraceStep } from "@/lib/traces/types";
 
 import {
+  clearFinish,
   DECISION_OPTIONS,
   FETCH_OPTIONS,
+  ORIGIN_OPTIONS,
+  retryWaitOptions,
   P99_OPTIONS,
   quickCheckSchema,
   HIT_OPTIONS,
@@ -65,6 +68,16 @@ export function validateQuickChecks(
 }
 
 const before = (trace: Trace, i: number): TraceStep | undefined => (i > 0 ? trace.steps[i - 1] : undefined);
+
+/** Whether a followed request's own "done" step in its replay says it was answered in time. */
+const answeredInTime = (trace: Trace, run: number, request: string) =>
+  trace.steps.some(
+    (x) =>
+      x.sim?.run === run &&
+      x.sim.retry?.event === "done" &&
+      x.sim.retry.request === request &&
+      x.sim.retry.outcome === "answered",
+  );
 
 /** Whether one option is a true answer to the check's question, worked out from the trace alone. */
 function truth(
@@ -359,6 +372,57 @@ function truth(
       if (st.singleFlight || st.action !== "fetch") return undefined;
       // Without single-flight every miss is another fetch: the ones already on their way, plus this one.
       return Number(option) === st.inflightAll + 1;
+    }
+    case "finish-in-time": {
+      const r = step.sim?.retry;
+      if (
+        r?.event !== "send" ||
+        r.ahead === undefined ||
+        r.workers === undefined ||
+        r.serviceMs === undefined ||
+        r.outcome === undefined ||
+        yes === undefined
+      )
+        return undefined;
+      // The answer is what happened; the question is fair only when the numbers on screen settle it the same way.
+      const finished = r.outcome === "answered";
+      const clear = clearFinish(r.ahead, r.workers, r.serviceMs, r.timeoutMs);
+      if (clear === undefined) throw new Error("the numbers on screen don't settle it with a clear margin");
+      if (clear !== finished)
+        throw new Error("the estimate from the numbers on screen disagrees with what happened");
+      if (finished !== (r.request !== undefined && answeredInTime(trace, step.sim!.run, r.request)))
+        throw new Error("the recorded outcome doesn't match the request's answer");
+      return yes === finished;
+    }
+    case "original-or-retry": {
+      const r = step.sim?.retry;
+      if (r?.event !== "send" || r.attempt === undefined) return undefined;
+      // The user's earlier requests in this replay: an original has none.
+      const run = step.sim!.run;
+      const earlier = trace.steps
+        .slice(0, trace.steps.indexOf(step))
+        .filter(
+          (x) => x.sim?.run === run && x.sim.retry?.event === "send" && x.sim.retry.user === r.user,
+        ).length;
+      if (earlier !== r.attempt)
+        throw new Error("the attempt number doesn't match the user's earlier requests");
+      const named = Object.entries(ORIGIN_OPTIONS).find(([, words]) => words === option)?.[0];
+      return named === undefined ? undefined : (named === "retry") === earlier > 0;
+    }
+    case "retry-wait": {
+      const r = step.sim?.retry;
+      if (r?.event !== "wait" || r.retry === undefined || r.waitMs === undefined) return undefined;
+      // Retry k: no wait, exactly base × 2^k, or a random time from 0 up to it.
+      const max = r.backoffMs * 2 ** r.retry;
+      const fits =
+        r.policy === "immediate"
+          ? r.waitMs === 0
+          : r.policy === "backoff"
+            ? r.waitMs === max
+            : r.waitMs <= max;
+      if (!fits) throw new Error("the recorded wait doesn't follow the policy");
+      const named = Object.entries(retryWaitOptions(max)).find(([, words]) => words === option)?.[0];
+      return named === undefined ? undefined : named === r.policy;
     }
     case "decision": {
       const d = step.sim?.decision;

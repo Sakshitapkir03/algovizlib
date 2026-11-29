@@ -95,6 +95,20 @@ reading the replica breaks the rule in 469 of 480 runs, the fix in 0. It depends
 the token on every read of the session (a second device without it breaks it, tested), and no failover; versions, not
 clock times, decide.
 
+**"Retries made the outage worse."** 100 users a second call a service with 8 workers at about 50 ms a request
+(about 160 a second of capacity). From 3 s the database it calls is 4× slower for 2 s; clients give up after 1 s and
+retry at once, up to 3 times. The queue passes what the workers clear in a second, every request times out and is
+sent again, and the service, which can't tell a retry from a new request and finishes everything it starts, gets 4.8×
+the real traffic: 2 s after the slowdown ended, 108 real requests and 294 retries a second, every worker busy, 161
+requests finished after their caller left, and none answered in time. It never recovers in the 10 s after the
+slowdown. Backoff with jitter alone doesn't change that (every user still sends four requests); a retry budget (at
+most 10% of requests, shared by all clients) does, back within 1 s. Over seeds 1–10 × 1/2/4 s slowdowns × 60/80/100
+requests a second, retrying at once breaks a rule in 39 of 90 runs, backoff with jitter in 41, the budget in none
+(rules: from 5 s after the slowdown, 90% of real requests answered in time; never more than 1.5× the real traffic).
+Shedding requests whose caller has given up drains the backlog faster and recovers 120/s with a 4 s slowdown, past
+the range, where the budget alone doesn't. The cost: 97 of 1,507 users get an error sooner when the budget refuses
+their retry, 1 of whom would have been answered.
+
 **"Everything fell over when the cache expired."** The home page is built from four cached entries, all filled by a
 deploy with the same 10-second TTL; at 500 page views a second the database's 8 workers sit idle. At 10 s all four
 expire together: 76 queries for 4 values in half a second, the 64-slot queue full, p99 448 ms, 17 pages failed.

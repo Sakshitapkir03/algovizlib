@@ -367,7 +367,11 @@ describe("existing lessons and videos are unchanged", () => {
     };
     walk("src/content/storyboards/generated");
     // Later lessons add their own files (each pins the rest in its own test).
-    const later = [`caching${path.sep}stale-price`, `caching${path.sep}stampede`];
+    const later = [
+      `caching${path.sep}stale-price`,
+      `caching${path.sep}stampede`,
+      `idempotency${path.sep}retry-storm`,
+    ];
     const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
     for (const f of existing) h.update(f).update(readFileSync(f));
@@ -378,7 +382,7 @@ describe("existing lessons and videos are unchanged", () => {
     const h = createHash("sha256");
     const ids = storyboards
       .map((s) => s.id)
-      .filter((id) => id !== "caching-stale-price" && id !== "caching-stampede")
+      .filter((id) => !["caching-stale-price", "caching-stampede", "idempotency-retry-storm"].includes(id))
       .sort();
     for (const id of ids) h.update(id).update(JSON.stringify(storyboards.find((s) => s.id === id)));
     expect([ids.length, h.digest("hex").slice(0, 16)]).toEqual([108, "84ce5143ffb21a6b"]);

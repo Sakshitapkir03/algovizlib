@@ -417,6 +417,65 @@ export type TraceSim = {
     setups: { name: string; singleFlight: boolean; jitter: number; rule1: number; rule2: number }[];
     fixed: number;
   };
+  /**
+   * A retry storm's step about the followed user: a request sent (original or retry `attempt`, the requests ahead of
+   * it, the workers and the mean time a request takes now, and what became of it, recorded by the simulation), the
+   * caller giving up, the wait before a retry (`retry` k, the policy's wait and its longest), a retry the budget
+   * refused, or a request finished; with the client's policy, budget, backoff base, and timeout.
+   */
+  retry?: {
+    event: "send" | "give-up" | "wait" | "refused" | "done";
+    user: string;
+    policy: "immediate" | "backoff" | "jitter";
+    budget: boolean;
+    backoffMs: number;
+    timeoutMs: number;
+    request?: string;
+    attempt?: number;
+    ahead?: number;
+    workers?: number;
+    serviceMs?: number;
+    outcome?: "answered" | "late" | "shed" | "unfinished";
+    retry?: number;
+    waitMs?: number;
+    maxMs?: number;
+  };
+  /** What a retry budget costs in one replay: users refused a retry, and how many of the failed would have been answered without it. */
+  retryCost?: {
+    users: number;
+    answered: number;
+    refused: number;
+    failed: number;
+    wouldHave: number;
+    failAfterMs: number;
+    baseline: { answered: number; users: number; failAfterMs: number };
+  };
+  /**
+   * A retry storm's two rules over a stated range (seeds × slowdown lengths × traffic) for each setup (no fix, backoff
+   * with jitter, a retry budget, both): runs that broke rule 1 (goodput not back to 90% of real requests from 5 s after
+   * the slowdown ends) and rule 2 (a window's traffic over 1.5 times its real requests).
+   */
+  retryProof?: {
+    runs: number;
+    seeds: [number, number];
+    slowdowns: number[];
+    rps: number[];
+    factor: number;
+    workers: number;
+    timeoutMs: number;
+    retries: number;
+    recoveryAfterMs: number;
+    recoveryShare: number;
+    maxAmplification: number;
+    setups: {
+      name: string;
+      policy: "immediate" | "backoff" | "jitter";
+      budget: boolean;
+      rule1: number;
+      rule2: number;
+    }[];
+    fixed: number;
+  };
   ruleProof?: {
     runs: number;
     seeds: [number, number];

@@ -1376,12 +1376,13 @@ lessons, built and planned; a built lesson lives at `/system-design/<topic>/<slu
 quick checks, reviews, and the tutor with DSA problems under the key `<topic>/<slug>` (topic slugs never reuse a
 pattern's: tested). Lessons are **incident replays** (a real class of bug followed message by message, then the fix
 replayed under the same failures) or **growth stories** (one server upward, a component added only after the
-simulation measures the bottleneck). Seven lessons are built: "Why was the customer charged twice?"
+simulation measures the bottleneck). Eight lessons are built: "Why was the customer charged twice?"
 (`idempotency/charged-twice`, an incident replay), "Is one server enough?" (`estimates/one-server`, a growth story),
 "One slow server takes everyone down" (`load-balancing/slow-server`, an incident replay), "I posted a comment and
 it vanished" (`replication/vanished-comment`, an incident replay), "Two edits, one lost" (`consistency/lost-update`,
-an incident replay), "The price changed but users see the old one" (`caching/stale-price`, an incident replay), and
-"Everything fell over when the cache expired" (`caching/stampede`, an incident replay);
+an incident replay), "The price changed but users see the old one" (`caching/stale-price`, an incident replay),
+"Everything fell over when the cache expired" (`caching/stampede`, an incident replay), and "Retries made the outage
+worse" (`idempotency/retry-storm`, an incident replay);
 the rest of the curriculum is listed as planned (`content/catalog/system-design`).
 
 - **The simulation is the ground truth** (`src/lib/sim/`, app code: it runs in the browser and in tests), as traces are
@@ -1601,13 +1602,65 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   shared cache are described, not simulated. "Your scenario" (`lib/sim/stampede-scenario.ts`,
   `stampede-scenario-panel.tsx`): traffic × single-flight × jitter × 1/4/16/32 keys; 48 combinations, all tested at
   every width. No DSA link. Every existing video was pixel-identical before and after (all 109).
+- **The retry model** (`retries.ts`, "Retries made the outage worse"; built beside the others, which are untouched):
+  users arrive at `rps` (each a real request) at a service with `workers` (8) and a first-come, first-served queue with
+  no limit; a request takes 75–125% of `serviceMs` (50), times `slow.factor` (4) when it starts during the slowdown (a
+  database hiccup from 3 s). A client gives up on an attempt after `timeoutMs` (1 s) and retries up to `retries` (3)
+  times after its policy's wait: `immediate`, `backoff` (100 ms × 2^k before retry k), or `jitter` (a random time up
+  to that, inclusive). With `budget`, every original earns 0.1 of a token (at most 10 saved, shared by every client)
+  and a retry spends one; a client with nothing to spend fails at once. The service can't tell a retry from a new
+  request and finishes everything it starts (a late answer is wasted work); with `shed` a worker drops a queued
+  request whose caller has given up (it carries its deadline). Arrival times are on a continuous clock (only each
+  moment is rounded), and the arrivals stream is independent of every other draw, so the same users arrive whatever
+  the clients do (tested). Every attempt of the followed user ("Ana", the first to arrive at or after `followAtMs`)
+  is recorded with the queue ahead of it, the workers, the time a request takes now, and what became of it (answered,
+  late, shed, unfinished), filled in when known. **Rule 1** (recovery): from 5 s after the slowdown ends, at least 90%
+  of the real requests arriving in every 1 s window get their answer in time (counted by arrival, so a healthy
+  service is exactly 100% and window edges add no noise; the chart's goodput counts answers delivered in each window,
+  which at 60/s tripped a 90% line by edge noise alone). **Rule 2** (amplification): no window's traffic exceeds 1.5×
+  its real requests. Measured: retrying at once at 100/s gets 4.8× the real traffic, goodput 0 with every worker busy
+  (161 a second finished after their caller left), and it never recovers in the 10 s after the slowdown: the retries
+  alone sustain it (backoff, and backoff with jitter, alone too: every user still sends 4 requests). A budget alone
+  recovers within 1 s (retries at most about 1.2×). `traces/system-design/retry-storm.ts`: two replays ("at once",
+  "budget": backoff with jitter + budget), steps interleave the slowdown, Ana's sends, give-ups, waits, refusals, and
+  finished requests (late answers dashed "ignored"), and 1 s windows (at most the 8 ending 5 s after the slowdown; the
+  load chart's offered is every attempt, served the answers in time, hatched when short of 90% of the real requests,
+  p99 0 so the growth story's p99 question never reads its time labels as traffic); keys: Ana's first request, her
+  first retry, the window 2 s after the slowdown (or the first one back to 90% for good), the fixed replay's first
+  wait or refusal, and with a budget a `shed` step (worst recovery over the seeds with the fixes vs with shedding, at
+  the lesson's setting and past the range at 120/s with a 4 s slowdown, where the budget alone never recovers within
+  5 s and in some runs not within 10; shedding within 1 s) and a `cost` step (97 of 1,507 users refused a retry; of
+  the users who failed, 1 would have been answered retrying without a budget, by user id; their errors after 1.1 s
+  against 4.0 s retrying at once; 1,410 answered against 338). The proof covers seeds 1–10 × slowdowns 1/2/4 s ×
+  60/80/100 requests a second (the plan's 80/100/120 moved down: at 120/s with a 3–4 s slowdown the backlog built
+  during the slowdown outlasts the budget, said on screen): at once 36 · 39 of 90 (short slowdowns at low traffic
+  clear on their own), backoff + jitter 36 · 41, budget 0 · 0, both 0 · 0 (`answerDisplay` "0 of 90"). Quick checks
+  `finish-in-time` ("Will R426 finish before Ana gives up on it?": the answer is the outcome the simulation recorded,
+  asked only when the scene's service table (requests ahead, workers, the time a request takes now, the timeout) gives
+  an estimate, (⌊ahead ÷ workers⌋ + 1) × the time per request, of at most half the timeout or at least twice it, and
+  agreeing with what happened (`clearFinish`); the validator refuses one too close to call or disagreeing),
+  `original-or-retry` (the attempt number, recounted from the user's earlier requests in the replay), and
+  `retry-wait` ("No wait: at once" / "Exactly 200 ms" / "A random time up to 200 ms", recomputed from the policy and
+  checked against the recorded wait). The tutor's step description leaves out what becomes of a request (it would
+  give the question away). Topology: Users → Service → Database (lanes Users, Service; the service's note is "291
+  queued" or "8/8 busy", which fits at 500 px). "Your scenario" (`lib/sim/retry-scenario.ts`,
+  `retry-scenario-panel.tsx`): policy (at once, backoff, backoff + jitter, + budget) × 1 or 3 retries × a 1/2/4 s
+  slowdown × 60/80/100/120 requests a second; 96 combinations, all tested at every width, each with 1–2 questions. No
+  DSA link. Every existing video was pixel-identical before and after (all 110).
 - **Related patterns** on a lesson are `{ slug, reason }`, the reason one sentence the page shows, from the learner's
   point of view (what they see in the lesson, never an implementation detail like the event heap); a lesson may have
   none ("Is one server enough?" has none). Planned lessons carry no links.
 - **Limits** (said on the site): latencies are illustrative, not measurements; small runs, not traffic at scale; races
   come from scheduling, not threads; no clock skew; the proof is bounded (one scenario's timings, at most two lost
   messages, no crashes).
-- Tests: `tests/system-design-stampede.test.ts` (determinism, each replay's outcome, jitter's spread, per-node
+- Tests: `tests/system-design-retries.test.ts` (determinism, arrivals independent of the policy and at the labeled
+  rate, the storm and its persistence, each policy alone, the budget's cap and refusals, waits, shedding, the followed
+  user, both rules over the stated range for all four setups and past it, key steps, the measured windows, shedding
+  and the cost, storyboard and fit at every width, the range and conditions on screen, the three quick checks with
+  recomputation mutations (an outcome disagreeing with the estimate, a margin too close to call, a wrong attempt, a
+  wait off the policy), words on screen, tutor grounding, validator mutations, all 96 scenarios, and pins on every
+  existing storyboard file, resolved storyboard, and the seven earlier lessons' traces),
+  `tests/system-design-stampede.test.ts` (determinism, each replay's outcome, jitter's spread, per-node
   coalescing, both rules over the stated range for all four setups, key steps, the measured windows, the keys sweep and
   the cost, storyboard and fit at every width, the range and conditions on screen, quick checks and a recomputation
   mutation, the growth questions not asked, tutor grounding, validator mutations, all 48 scenarios, and pins on every
@@ -1763,7 +1816,7 @@ The UI shows a badge: "Real-world problem" (problem-native) or "Explained with a
    the catalog and storyboards behind the repository into the database, and let users paste their own question.
    Email + password in production once a Resend sending domain is verified.
 4. **Practice mode.** See "Practice mode (planned)" above.
-5. **System design.** The engine and seven lessons are built (see "System design"). Next: the planned lessons, each
+5. **System design.** The engine and eight lessons are built (see "System design"). Next: the planned lessons, each
    adding its components to the engine (load balancer, cache, replicas, queue, rate limiter) with its own model and
    proof, and growth stories, whose validator checks a component is added only after a step measures its bottleneck.
 6. **Rate limiting.** Auth and progress are limited (Postgres counters, `lib/auth/rate-limit.ts`); reuse them for
