@@ -1376,13 +1376,14 @@ lessons, built and planned; a built lesson lives at `/system-design/<topic>/<slu
 quick checks, reviews, and the tutor with DSA problems under the key `<topic>/<slug>` (topic slugs never reuse a
 pattern's: tested). Lessons are **incident replays** (a real class of bug followed message by message, then the fix
 replayed under the same failures) or **growth stories** (one server upward, a component added only after the
-simulation measures the bottleneck). Eight lessons are built: "Why was the customer charged twice?"
+simulation measures the bottleneck). Nine lessons are built: "Why was the customer charged twice?"
 (`idempotency/charged-twice`, an incident replay), "Is one server enough?" (`estimates/one-server`, a growth story),
 "One slow server takes everyone down" (`load-balancing/slow-server`, an incident replay), "I posted a comment and
 it vanished" (`replication/vanished-comment`, an incident replay), "Two edits, one lost" (`consistency/lost-update`,
 an incident replay), "The price changed but users see the old one" (`caching/stale-price`, an incident replay),
-"Everything fell over when the cache expired" (`caching/stampede`, an incident replay), and "Retries made the outage
-worse" (`idempotency/retry-storm`, an incident replay);
+"Everything fell over when the cache expired" (`caching/stampede`, an incident replay), "Retries made the outage
+worse" (`idempotency/retry-storm`, an incident replay), and "One dependency hangs, everything hangs"
+(`timeouts/hanging-dependency`, an incident replay);
 the rest of the curriculum is listed as planned (`content/catalog/system-design`).
 
 - **The simulation is the ground truth** (`src/lib/sim/`, app code: it runs in the browser and in tests), as traces are
@@ -1651,13 +1652,56 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   `retry-scenario-panel.tsx`): policy (at once, backoff, backoff + jitter, + budget) × backoff base 100 ms / 500 ms /
   1 s × 1 or 3 retries × a 1/2/4 s slowdown × 60/80/100/120 requests a second; 288 combinations, all tested at every
   width, each with 1–2 questions. No DSA link. Every existing video was pixel-identical before and after (all 110).
+- **The dependency model** (`dependency.ts`, "One dependency hangs, everything hangs"; built beside the others, which
+  are untouched): requests arrive at `rps` (100) at a service with `workers` (8) and a first-come, first-served queue;
+  each takes its own work (75–125% of `workMs`, 20) and a `share` of them (drawn from their own stream) then call the
+  recommendations service, X (`xMs`, 50). Clients give up after 1 s; the service finishes what it starts. X hangs
+  from `hang.fromMs` for `hang.durationMs`: a call made then answers only once X recovers. A worker waits on its call
+  (counted as "waiting on X"). With `timeoutMs`, a longer call fails at the timeout and the page goes out without
+  recommendations (the fallback). With `breaker`, a circuit breaker opens after `breakerFailures` (5) failures in a
+  row, fails calls fast while open, and after `cooldownMs` (2 s) is half-open: the next call is the trial (others
+  still fail fast), success closes it, failure opens it again. Its state is never stored, only derived from when it
+  last opened and the cooldown (`breakerState`, `callReachesX`), so the validator recomputes it exactly. Up to three
+  people are followed (the first request of their kind at or after a time): Ana and Cara need X, Ben doesn't.
+  **Rule 1** (isolation): from the hang's start, at least 90% of the product pages (not needing X) arriving in every
+  1 s window are answered in time (by arrival, as in the retry lesson). **Rule 2** (recovery): from 3 s after X
+  recovers, at least 90% of the requests needing X arriving in each window get real recommendations in time.
+  Measured at 20% needing X and a 5 s hang: with no timeout all 8 workers wait on X within half a second and product
+  pages go from all answered to 0 of 74 (264 queued); Ben's page arrives behind 57 requests. A breaker alone changes
+  nothing (a hanging call never fails, so it never opens: identical windows, tested). Timeout + breaker: opens at
+  3.5 s, a trial at 5.8 s times out and it reopens, it closes at 8.1 s (0.1 s after X recovers), product pages 74 of
+  74 with at most 1 worker on X, and 112 of 313 pages needing X go out without recommendations.
+  `traces/system-design/hanging-dependency.ts`: two replays ("no timeout", "breaker": 250 ms + breaker); steps
+  interleave the hang, the breaker's changes, the followed people's arrivals, calls (to X, or failing fast), X's
+  answers or timeouts, pages done or given up on, and 1 s windows (at most 8 from a second before the hang; served is
+  answers in time, hatched when product pages fall short; p99 0). Keys: Ana's call and Ben's arrival (first replay),
+  the window 2 s into the hang (each replay), Cara's call when it fails fast and the breaker closing after X recovers
+  (later replays, or a lone one with a breaker), a `limit` step when the last replay has a timeout (timeout alone vs
+  with the breaker, at the replay's share and 10 points more and with a 1 s timeout, over the seeds: 0, 5, 10, and 0
+  of 10 runs breaking rule 1; worker time held per second ≈ share × rps × timeout; the fallback's cost), and the
+  proof: seeds 1–10 × 2/5/10 s hangs × 10/20/30% needing X: no fix 89 · 21 of 90, timeout 14 · 0 (all at 30% with
+  5–10 s hangs), breaker 89 · 21, both 0 · 0 (`answerDisplay` "0 of 90"). Quick checks `why-waiting` ("Ben's page
+  doesn't need X. Why does it wait in the queue?": every worker waiting on X / it needs X too / every worker on other
+  pages, each recomputed from the workers' record), `reach-or-fail` (from the breaker's derived state; the validator
+  rejects a call that disobeyed it), `breaker-state` (after the trial closes it), and, only with a timeout and no
+  breaker, `call-wait` ("How long does it wait on X?": until X answers / at most 250 ms / at most 1 s). Bulkheads are
+  described with their trade-off, not simulated. "Your scenario" (`lib/sim/dependency-scenario.ts`,
+  `dependency-scenario-panel.tsx`; Ben followed 1.5 s into the hang so he queues even at 10%): timeout off / 250 ms /
+  1 s × breaker × 2/5/10 s hang × 10/20/30% needing X; 54 combinations, all tested at every width, each with 1–3
+  questions. No DSA link. Every existing video was pixel-identical before and after (all 111).
 - **Related patterns** on a lesson are `{ slug, reason }`, the reason one sentence the page shows, from the learner's
   point of view (what they see in the lesson, never an implementation detail like the event heap); a lesson may have
   none ("Is one server enough?" has none). Planned lessons carry no links.
 - **Limits** (said on the site): latencies are illustrative, not measurements; small runs, not traffic at scale; races
   come from scheduling, not threads; no clock skew; the proof is bounded (one scenario's timings, at most two lost
   messages, no crashes).
-- Tests: `tests/system-design-retries.test.ts` (determinism, arrivals independent of the policy and at the labeled
+- Tests: `tests/system-design-dependency.test.ts` (determinism, arrivals and mix independent of the setup, the stuck
+  workers, the timeout's limit, the breaker alone never opening, the breaker's changes and derived state, the
+  followed people, both rules over the stated range for all four setups, key steps, the measured windows, the limit
+  and the cost, storyboard and fit at every width, the range, conditions, and bulkheads on screen, the quick checks
+  with recomputation mutations, words on screen, tutor grounding, validator mutations, all 54 scenarios, and pins on
+  every existing storyboard file, resolved storyboard, and the eight earlier lessons' traces),
+  `tests/system-design-retries.test.ts` (determinism, arrivals independent of the policy and at the labeled
   rate, the storm and its persistence, each policy alone, the budget's cap and refusals, waits, shedding, the followed
   user, both rules over the stated range for all four setups and past it, key steps, the measured windows, shedding
   and the cost, storyboard and fit at every width, the range and conditions on screen, the three quick checks with
@@ -1821,7 +1865,7 @@ The UI shows a badge: "Real-world problem" (problem-native) or "Explained with a
    the catalog and storyboards behind the repository into the database, and let users paste their own question.
    Email + password in production once a Resend sending domain is verified.
 4. **Practice mode.** See "Practice mode (planned)" above.
-5. **System design.** The engine and eight lessons are built (see "System design"). Next: the planned lessons, each
+5. **System design.** The engine and nine lessons are built (see "System design"). Next: the planned lessons, each
    adding its components to the engine (load balancer, cache, replicas, queue, rate limiter) with its own model and
    proof, and growth stories, whose validator checks a component is added only after a step measures its bottleneck.
 6. **Rate limiting.** Auth and progress are limited (Postgres counters, `lib/auth/rate-limit.ts`); reuse them for

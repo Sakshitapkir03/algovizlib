@@ -476,6 +476,62 @@ export type TraceSim = {
     }[];
     fixed: number;
   };
+  /**
+   * A hanging dependency's step: a followed request arriving (needs X or not, the requests ahead of it), a call to X
+   * (reaching X, possibly as the breaker's trial, or failing fast), or the breaker changing state; with the call
+   * timeout (null: none), the breaker as it stood (consecutive failures, threshold, when it opened, cooldown, a trial
+   * out), and the service (workers busy, waiting on X, queue).
+   */
+  dependency?: {
+    event: "arrive" | "call" | "breaker";
+    timeoutMs: number | null;
+    breaker: {
+      on: boolean;
+      failures: number;
+      threshold: number;
+      openedAt: number | null;
+      cooldownMs: number;
+      trial: boolean;
+    };
+    service: { busy: number; onX: number; queue: number; workers: number; hanging: boolean };
+    request?: string;
+    person?: string;
+    needsX?: boolean;
+    ahead?: number;
+    reaches?: boolean;
+    trial?: boolean;
+    to?: "closed" | "open" | "half-open";
+  };
+  /** A timeout's limit at one hang: runs where product pages fell short, per setup and share; the fallback's cost. */
+  dependencyLimit?: {
+    timeoutMs: number;
+    hangMs: number;
+    runs: number;
+    cases: { label: string; timeoutMs: number | null; breaker: boolean; share: number; broken: number }[];
+    fallback: number;
+    needsX: number;
+  };
+  /**
+   * A hanging dependency's two rules over a stated range (seeds × hang lengths × shares needing X) for each setup (no
+   * fix, a timeout, a breaker, both): runs that broke rule 1 (product pages under 90% answered in time in a window from
+   * the hang on) and rule 2 (from 3 s after X recovers, requests needing X under 90% served with recommendations).
+   */
+  dependencyProof?: {
+    runs: number;
+    seeds: [number, number];
+    hangs: number[];
+    shares: number[];
+    rps: number;
+    workers: number;
+    timeoutMs: number;
+    breakerFailures: number;
+    cooldownMs: number;
+    isolationShare: number;
+    recoveryAfterMs: number;
+    recoveryShare: number;
+    setups: { name: string; timeoutMs: number | null; breaker: boolean; rule1: number; rule2: number }[];
+    fixed: number;
+  };
   ruleProof?: {
     runs: number;
     seeds: [number, number];

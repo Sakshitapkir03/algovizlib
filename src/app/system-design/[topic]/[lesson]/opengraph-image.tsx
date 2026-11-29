@@ -26,7 +26,8 @@ export default async function Image({ params }: { params: Promise<{ topic: strin
     trace?.steps.at(-1)?.sim?.ruleProof ??
     trace?.steps.at(-1)?.sim?.readProof ??
     trace?.steps.at(-1)?.sim?.stampedeProof ??
-    trace?.steps.at(-1)?.sim?.retryProof;
+    trace?.steps.at(-1)?.sim?.retryProof ??
+    trace?.steps.at(-1)?.sim?.dependencyProof;
   const interleavings = trace?.steps.at(-1)?.sim?.interleavingProof ?? trace?.steps.at(-1)?.sim?.cacheProof;
   return ogImage({
     eyebrow: `system-design / ${topic.slug}`,

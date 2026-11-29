@@ -371,6 +371,7 @@ describe("existing lessons and videos are unchanged", () => {
       `caching${path.sep}stale-price`,
       `caching${path.sep}stampede`,
       `idempotency${path.sep}retry-storm`,
+      `timeouts${path.sep}hanging-dependency`,
     ];
     const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
@@ -382,7 +383,15 @@ describe("existing lessons and videos are unchanged", () => {
     const h = createHash("sha256");
     const ids = storyboards
       .map((s) => s.id)
-      .filter((id) => !["caching-stale-price", "caching-stampede", "idempotency-retry-storm"].includes(id))
+      .filter(
+        (id) =>
+          ![
+            "caching-stale-price",
+            "caching-stampede",
+            "idempotency-retry-storm",
+            "timeouts-hanging-dependency",
+          ].includes(id),
+      )
       .sort();
     for (const id of ids) h.update(id).update(JSON.stringify(storyboards.find((s) => s.id === id)));
     expect([ids.length, h.digest("hex").slice(0, 16)]).toEqual([108, "84ce5143ffb21a6b"]);

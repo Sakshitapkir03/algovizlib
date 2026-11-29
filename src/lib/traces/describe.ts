@@ -362,6 +362,15 @@ export function describeStep(step: TraceStep, index: number): string {
             ? `keys expire at: ${(s.stampede.expires ?? []).map((x) => `${x.key} ${x.at} ms`).join(", ")}`
             : `${s.stampede.request} misses ${s.stampede.key} and ${s.stampede.action === "wait" ? "waits for the fetch already running" : "queries the database"} (single-flight ${s.stampede.singleFlight ? "on" : "off"}; fetches of this key already sent: ${s.stampede.inflightNode} from this node, ${s.stampede.inflightAll} in all)`
           : "",
+        s.dependency
+          ? `${s.dependency.event === "arrive" ? `${s.dependency.person}'s request ${s.dependency.request} arrives (${s.dependency.needsX ? "needs X" : "doesn't need X"}) with ${s.dependency.ahead} requests ahead of it` : s.dependency.event === "call" ? `${s.dependency.person}'s call to X ${s.dependency.reaches ? (s.dependency.trial ? "goes through as the breaker's trial" : "goes through to X") : "fails fast with the fallback (no recommendations)"}` : `the circuit breaker turns ${s.dependency.to}${s.dependency.request ? ` (${s.dependency.request})` : ""}`}; workers ${s.dependency.service.busy}/${s.dependency.service.workers} busy, ${s.dependency.service.onX} waiting on X, ${s.dependency.service.queue} queued; X ${s.dependency.service.hanging ? "hanging" : "healthy"}; call timeout ${s.dependency.timeoutMs === null ? "none" : `${s.dependency.timeoutMs} ms`}; ${s.dependency.breaker.on ? `breaker: ${s.dependency.breaker.failures} failures in a row of ${s.dependency.breaker.threshold}, ${s.dependency.breaker.openedAt === null ? "not open" : `opened at ${s.dependency.breaker.openedAt} ms`}, cooldown ${s.dependency.breaker.cooldownMs} ms${s.dependency.breaker.trial ? ", a trial call out" : ""}` : "no breaker"}`
+          : "",
+        s.dependencyLimit
+          ? `the timeout's limit over ${s.dependencyLimit.runs} seeds with a ${s.dependencyLimit.hangMs} ms hang: ${s.dependencyLimit.cases.map((c) => `${c.label}: product pages fell short in ${c.broken}`).join("; ")}; ${s.dependencyLimit.fallback} of ${s.dependencyLimit.needsX} pages needing X went out without recommendations`
+          : "",
+        s.dependencyProof
+          ? `rules checked over seeds ${s.dependencyProof.seeds[0]}–${s.dependencyProof.seeds[1]} × hangs ${s.dependencyProof.hangs.join("/")} ms × ${s.dependencyProof.shares.map((x) => `${Math.round(x * 100)}%`).join("/")} needing X: ${s.dependencyProof.setups.map((x) => `${x.name}: isolation rule broken in ${x.rule1}, recovery rule in ${x.rule2} of ${s.dependencyProof!.runs}`).join("; ")}`
+          : "",
         s.retry
           ? `${s.retry.user}'s client (${s.retry.policy === "immediate" ? "retries at once" : s.retry.policy === "backoff" ? `exponential backoff from ${s.retry.backoffMs} ms` : `backoff with jitter from ${s.retry.backoffMs} ms`}${s.retry.budget ? ", retry budget" : ", no retry budget"}; gives up after ${s.retry.timeoutMs} ms): ${
               s.retry.event === "send"

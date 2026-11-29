@@ -3,11 +3,18 @@ import type { Trace, TraceStep } from "@/lib/traces/types";
 
 import { pointerSubject } from "@/lib/tutor/suggestions";
 
+import { breakerState, callReachesX } from "@/lib/sim/dependency";
+
 import {
+  BREAKER_OPTIONS,
+  callWaitOptions,
+  callWaitWords,
   clearFinish,
   DECISION_OPTIONS,
   FETCH_OPTIONS,
   ORIGIN_OPTIONS,
+  REACH_OPTIONS,
+  WAIT_REASON_OPTIONS,
   retryWaitOptions,
   MAX_CHECKS,
   p99Trend,
@@ -151,6 +158,55 @@ const shownVersions = (step: TraceStep) =>
   (step.sim?.tables ?? []).flatMap((t) => t.rows.map((r) => r.cells[0])).filter((c) => /^v\d+$/.test(c));
 
 const KINDS: ((ctx: Ctx) => Made | undefined)[] = [
+  // A hanging dependency. A product page queued while every worker waits on X asks why it waits; a call under a
+  // breaker asks whether it reaches X; the breaker closing after its trial asks the breaker's state.
+  ({ step, scene }) => {
+    const d = step.sim?.dependency;
+    if (!d || !scene.elements.some((x) => x.type === "sequence" || x.type === "data-table")) return undefined;
+    if (
+      d.event === "arrive" &&
+      d.person &&
+      d.needsX === false &&
+      (d.ahead ?? 0) > 0 &&
+      d.service.onX >= d.service.workers
+    )
+      return made(
+        `${d.person}'s page doesn't need X. Why does it wait in the queue?`,
+        Object.values(WAIT_REASON_OPTIONS),
+        WAIT_REASON_OPTIONS.onX,
+        { kind: "why-waiting" },
+      );
+    if (
+      d.event === "call" &&
+      d.person &&
+      d.breaker.on &&
+      breakerState(d.breaker, step.sim!.t) !== "half-open"
+    ) {
+      const reaches = callReachesX(d.breaker, step.sim!.t);
+      return made(
+        `${d.person}'s page needs recommendations. Does the call reach X or fail fast?`,
+        Object.values(REACH_OPTIONS),
+        reaches ? REACH_OPTIONS.reaches : REACH_OPTIONS.fails,
+        { kind: "reach-or-fail" },
+      );
+    }
+    // With a timeout and no breaker, the call's question is how long the worker waits on X.
+    if (d.event === "call" && d.person && d.reaches && !d.breaker.on && d.timeoutMs !== null)
+      return made(
+        `A worker calls X for ${d.person}'s recommendations. How long does it wait on X?`,
+        callWaitOptions([...new Set([250, 1000, d.timeoutMs])].sort((a, b) => a - b)),
+        callWaitWords(d.timeoutMs),
+        { kind: "call-wait" },
+      );
+    if (d.event === "breaker" && d.to === "closed" && d.request)
+      return made(
+        "The breaker's trial call gets its answer from X in time. What state is the breaker in now?",
+        Object.values(BREAKER_OPTIONS),
+        BREAKER_OPTIONS.closed,
+        { kind: "breaker-state" },
+      );
+    return undefined;
+  },
   // A retry storm. A followed request asks whether it finishes in time when the numbers on screen settle it with a
   // clear margin and agree with what the simulation recorded, else whether it's a retry; a wait asks how long.
   ({ step, scene }) => {

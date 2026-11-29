@@ -97,7 +97,33 @@ export const quickCheckClaimSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("original-or-retry") }),
   /** Retry storm: "How long does the client wait before retry 1?" (`retryWaitOptions`). */
   z.object({ kind: z.literal("retry-wait") }),
+  /** Hanging dependency: "Why is Ben's request waiting?" (`WAIT_REASON_OPTIONS`). */
+  z.object({ kind: z.literal("why-waiting") }),
+  /** Hanging dependency: "Does Cara's call reach X or fail fast?" (`REACH_OPTIONS`). */
+  z.object({ kind: z.literal("reach-or-fail") }),
+  /** Hanging dependency: "What state is the circuit breaker in now?" (`BREAKER_OPTIONS`). */
+  z.object({ kind: z.literal("breaker-state") }),
+  /** Hanging dependency: "How long does the worker wait on X?" (`callWaitOptions`). */
+  z.object({ kind: z.literal("call-wait") }),
 ]);
+
+/** Why a request that doesn't need X waits in the queue. */
+export const WAIT_REASON_OPTIONS = {
+  onX: "Every worker is waiting on X",
+  needsX: "It needs X too",
+  other: "Every worker is on other pages",
+} as const;
+/** A call to X under a circuit breaker. */
+export const REACH_OPTIONS = { reaches: "It reaches X", fails: "It fails fast, no recs" } as const;
+/** How long a worker waits on a call to X: until it answers (no timeout), or at most a timeout. */
+export const callWaitWords = (ms: number | null) =>
+  ms === null ? "Until X answers" : `At most ${ms >= 1000 ? `${ms / 1000} s` : `${ms} ms`}`;
+export const callWaitOptions = (timeouts: readonly number[]) => [
+  callWaitWords(null),
+  ...timeouts.map((ms) => callWaitWords(ms)),
+];
+/** A circuit breaker's states. */
+export const BREAKER_OPTIONS = { closed: "Closed", open: "Open", "half-open": "Half-open" } as const;
 
 /** A request as the service sees it. */
 export const ORIGIN_OPTIONS = { original: "An original request", retry: "A retry" } as const;

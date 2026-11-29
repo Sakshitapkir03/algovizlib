@@ -1,11 +1,17 @@
 import { applyOperator, type Storyboard } from "@/lib/storyboard";
 import type { Trace, TraceStep } from "@/lib/traces/types";
 
+import { breakerState, callReachesX } from "@/lib/sim/dependency";
+
 import {
+  BREAKER_OPTIONS,
+  callWaitWords,
   clearFinish,
   DECISION_OPTIONS,
   FETCH_OPTIONS,
   ORIGIN_OPTIONS,
+  REACH_OPTIONS,
+  WAIT_REASON_OPTIONS,
   retryWaitOptions,
   P99_OPTIONS,
   quickCheckSchema,
@@ -423,6 +429,46 @@ function truth(
       if (!fits) throw new Error("the recorded wait doesn't follow the policy");
       const named = Object.entries(retryWaitOptions(max)).find(([, words]) => words === option)?.[0];
       return named === undefined ? undefined : named === r.policy;
+    }
+    case "why-waiting": {
+      const d = step.sim?.dependency;
+      if (d?.event !== "arrive" || d.needsX === undefined || d.ahead === undefined) return undefined;
+      const { busy, onX, workers } = d.service;
+      if (onX > busy || busy > workers) throw new Error("the workers' state is impossible");
+      // It waits because no worker is free: either all of them wait on X, or all of them work on other pages.
+      if (d.ahead === 0 || busy < workers) throw new Error("the request isn't waiting");
+      const named = Object.entries(WAIT_REASON_OPTIONS).find(([, words]) => words === option)?.[0];
+      if (named === undefined) return undefined;
+      return named === "onX" ? onX === workers : named === "needsX" ? d.needsX : busy - onX === workers;
+    }
+    case "reach-or-fail": {
+      const d = step.sim?.dependency;
+      if (d?.event !== "call" || d.reaches === undefined || !d.breaker.on) return undefined;
+      // Closed: the call goes through; open: it fails fast; half-open: only the trial goes through.
+      const reaches = callReachesX(d.breaker, step.sim!.t);
+      if (reaches !== d.reaches) throw new Error("the call didn't do what the breaker decides");
+      const named = Object.entries(REACH_OPTIONS).find(([, words]) => words === option)?.[0];
+      return named === undefined ? undefined : (named === "reaches") === reaches;
+    }
+    case "call-wait": {
+      const d = step.sim?.dependency;
+      if (d?.event !== "call" || !d.reaches) return undefined;
+      // A call to X holds its worker until X answers, or at most the timeout.
+      if (option === callWaitWords(null)) return d.timeoutMs === null;
+      const m = /^At most (\d+(?:\.\d+)?) (ms|s)$/.exec(option);
+      if (!m) return undefined;
+      const ms = Number(m[1]) * (m[2] === "s" ? 1000 : 1);
+      if (callWaitWords(ms) !== option) return undefined;
+      return d.timeoutMs === ms;
+    }
+    case "breaker-state": {
+      const d = step.sim?.dependency;
+      if (d?.event !== "breaker" || !d.to) return undefined;
+      // Derived from when it last opened and the cooldown: closed when it isn't open.
+      const state = breakerState(d.breaker, step.sim!.t);
+      if (state !== d.to) throw new Error("the breaker's recorded state doesn't follow from its record");
+      const named = Object.entries(BREAKER_OPTIONS).find(([, words]) => words === option)?.[0];
+      return named === undefined ? undefined : named === state;
     }
     case "decision": {
       const d = step.sim?.decision;

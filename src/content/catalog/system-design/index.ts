@@ -7,6 +7,7 @@ import { stalePrice } from "./lessons/caching/stale-price";
 import { stampede } from "./lessons/caching/stampede";
 import { lostUpdate } from "./lessons/consistency/lost-update";
 import { slowServer } from "./lessons/load-balancing/slow-server";
+import { hangingDependency } from "./lessons/timeouts/hanging-dependency";
 import { vanishedComment } from "./lessons/replication/vanished-comment";
 import { topicGroups, topics } from "./topics";
 
@@ -59,14 +60,7 @@ export const lessons: readonly AnyLesson[] = [
     "One customer's script made the API slow for everyone.",
     0,
   ),
-  planned(
-    "timeouts",
-    "hanging-dependency",
-    "One dependency hangs, everything hangs",
-    "incident",
-    "A slow address-lookup service froze checkout for every customer.",
-    0,
-  ),
+  hangingDependency,
   planned(
     "case-studies",
     "url-shortener",

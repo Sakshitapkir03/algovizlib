@@ -95,6 +95,18 @@ reading the replica breaks the rule in 469 of 480 runs, the fix in 0. It depends
 the token on every read of the session (a second device without it breaks it, tested), and no failover; versions, not
 clock times, decide.
 
+**"One dependency hangs, everything hangs."** 100 requests a second reach a product-page service with 8 workers;
+20% also call the recommendations service, X. From 3 s X hangs for 5 s. With no timeout, each call holds a worker,
+all 8 are waiting on X within half a second, and product pages that never needed X go from all answered to 0 of 74 a
+second, 264 queued. A 250 ms timeout frees the workers but each call still costs the full timeout (about 5 of the 8
+workers' seconds every second here), so at 30% needing X or with a 1 s timeout it falls short; a circuit breaker on
+its own never opens, because a call that hangs never fails. Together: the breaker opens after 5 failures in a row,
+fails calls fast with a fallback (no recommendations), tries one call after 2 s, and closes 0.1 s after X recovers;
+product pages stay at 74 of 74. Over seeds 1–10 × 2/5/10 s hangs × 10/20/30% needing X: no fix breaks a rule in 89 of
+90 runs, the timeout alone 14, the breaker alone 89, both 0 (rules: from the hang on, 90% of product pages answered in
+time; from 3 s after X recovers, 90% of requests needing X get recommendations). Bulkheads are described, not
+simulated.
+
 **"Retries made the outage worse."** 100 users a second call a service with 8 workers at about 50 ms a request
 (about 160 a second of capacity). From 3 s the database it calls is 4× slower for 2 s; clients give up after 1 s and
 retry at once, up to 3 times. The queue passes what the workers clear in a second, every request times out and is

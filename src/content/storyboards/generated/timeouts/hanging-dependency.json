@@ -1,0 +1,349 @@
+{
+  "id": "timeouts-hanging-dependency",
+  "title": "One dependency hangs, everything hangs",
+  "concept": "Timeouts & failure",
+  "category": "system-design",
+  "summary": "With no timeout, calls to a hanging recommendations service hold every worker, and pages that never needed it fail too; a timeout and a circuit breaker keep them unaffected.",
+  "exampleSource": "problem-native",
+  "tags": [
+    "timeouts",
+    "circuit breaker",
+    "fallback",
+    "load"
+  ],
+  "takeaway": {
+    "pattern": "Timeout + circuit breaker with a fallback",
+    "summary": "Bound every call to a dependency with a timeout, and stop calling it while it keeps failing, serving a fallback, so one hanging dependency can't hold the workers everything else needs.",
+    "timeComplexity": "A failed call costs at most the timeout, and nothing while the breaker is open",
+    "spaceComplexity": "One failure count and one timestamp per dependency",
+    "whenToUse": [
+      "Any service that calls another service from a shared pool of workers or connections",
+      "Optional features (recommendations, ads, reviews) a page can go out without"
+    ]
+  },
+  "trace": {
+    "problem": "timeouts/hanging-dependency",
+    "args": [
+      [
+        {
+          "label": "no timeout",
+          "seed": 1,
+          "rps": 100,
+          "share": 0.2,
+          "hang": {
+            "fromMs": 3000,
+            "durationMs": 5000
+          },
+          "follow": [
+            {
+              "name": "Ana",
+              "atMs": 3200,
+              "needsX": true
+            },
+            {
+              "name": "Ben",
+              "atMs": 3800,
+              "needsX": false
+            },
+            {
+              "name": "Cara",
+              "atMs": 4000,
+              "needsX": true
+            }
+          ],
+          "timeoutMs": null,
+          "breaker": false
+        },
+        {
+          "label": "breaker",
+          "seed": 1,
+          "rps": 100,
+          "share": 0.2,
+          "hang": {
+            "fromMs": 3000,
+            "durationMs": 5000
+          },
+          "follow": [
+            {
+              "name": "Ana",
+              "atMs": 3200,
+              "needsX": true
+            },
+            {
+              "name": "Ben",
+              "atMs": 3800,
+              "needsX": false
+            },
+            {
+              "name": "Cara",
+              "atMs": 4000,
+              "needsX": true
+            }
+          ],
+          "timeoutMs": 250,
+          "breaker": true
+        }
+      ],
+      {
+        "seeds": [
+          1,
+          10
+        ],
+        "hangs": [
+          2000,
+          5000,
+          10000
+        ],
+        "shares": [
+          0.1,
+          0.2,
+          0.3
+        ]
+      }
+    ]
+  },
+  "generation": {
+    "promptVersion": "system-design-v3",
+    "provider": "claude-code",
+    "model": "claude-opus-5-5",
+    "generatedAt": "2026-11-29T00:45:17.597Z",
+    "repairAttempts": 1
+  },
+  "scenes": [
+    {
+      "id": "report",
+      "narration": "A product-page service answers 100 requests a second with 8 workers. One in five pages also shows recommendations from a separate service, X. At 3 seconds X starts hanging, and soon no product page loads at all, even the ones that never ask X for anything. Service times are illustrative.",
+      "caption": "The recommendations service hangs, and every product page stops loading",
+      "durationInFrames": 636,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        }
+      ]
+    },
+    {
+      "id": "ana",
+      "narration": "Follow Ana. At 3.2 seconds a worker calls X for her recommendations. X is hanging, and with no timeout the worker simply waits, as five other workers already are.",
+      "caption": "3.2 s: a worker calls X for Ana's recommendations, with no timeout",
+      "durationInFrames": 384,
+      "traceStep": 3,
+      "elements": [
+        {
+          "id": "seq",
+          "enterAt": 0,
+          "type": "sequence",
+          "title": "no timeout"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "on-x",
+            "timeout"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ben",
+      "narration": "At 3.8 seconds Ben asks for a plain product page that never touches X. All 8 workers are now waiting on X, so Ben's request joins a queue of 57 and waits for a worker that won't come in time.",
+      "caption": "3.8 s: Ben's page doesn't need X, but 57 requests are ahead of it",
+      "durationInFrames": 516,
+      "traceStep": 4,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "workers",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "workers"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stuck",
+      "narration": "Two seconds into the hang, not one of 74 product pages is answered in time. All 8 workers wait on X and 264 requests are queued. One hanging dependency has taken down pages that never used it.",
+      "caption": "5–6 s: 0 of 74 product pages answered; 8 of 8 workers wait on X",
+      "durationInFrames": 480,
+      "traceStep": 11,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "requests / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "pages",
+            "on-x"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idea",
+      "narration": "Two fixes. A timeout on calls to X frees the worker after 250 milliseconds and the page goes out without recommendations. A circuit breaker opens after 5 failures in a row and fails calls at once, then after 2 seconds lets one trial call through to see if X is back. Separate worker pools per dependency, bulkheads, would also help, at the cost of capacity split into pools.",
+      "caption": "Bound every call to X, and stop calling it while it keeps failing",
+      "durationInFrames": 852,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "fix",
+          "enterAt": 0,
+          "type": "choice",
+          "chosen": "time out, then fail fast",
+          "rejected": "wait as long as X takes",
+          "reason": "a hanging X can't hold every worker",
+          "label": "calling X"
+        }
+      ]
+    },
+    {
+      "id": "cara",
+      "narration": "Replay the same hang with the timeout and the breaker. The first calls to X time out after 250 milliseconds, and after 5 in a row the breaker opens at 3.5 seconds. At 4.1 seconds Cara's call fails at once: her page goes out without recommendations, and no worker waits.",
+      "caption": "Same hang: the breaker opened at 3.5 s, so Cara's call fails fast",
+      "durationInFrames": 636,
+      "traceStep": 34,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "breaker",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "breaker"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unaffected",
+      "narration": "In the same second as before, all 74 product pages are answered in time and at most one worker waits on X. The cost is visible too: 25 pages that wanted recommendations went out without them.",
+      "caption": "5–6 s: 74 of 74 product pages answered; 25 pages without recommendations",
+      "durationInFrames": 468,
+      "traceStep": 39,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "requests / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "pages",
+            "fallback"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "closed",
+      "narration": "While X still hung, the breaker's trial at 5.8 seconds timed out and it opened again. X recovers at 8 seconds. The next trial call, R765, gets its answer in time, so the breaker closes at 8.1 seconds and recommendations come back.",
+      "caption": "8.1 s: the trial call gets its answer, and calls to X resume",
+      "durationInFrames": 540,
+      "traceStep": 44,
+      "elements": [
+        {
+          "id": "seq",
+          "enterAt": 0,
+          "type": "sequence",
+          "title": "breaker"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "on-x",
+            "timeout"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "limit",
+      "narration": "A timeout has a limit. While X hangs for everyone, each call still holds a worker for the full 250 milliseconds, about 5 worker-seconds every second here, out of 8. Over seeds 1 to 10, the timeout alone keeps product pages up at 20 percent needing X, but lets them fall short in 5 of 10 runs at 30 percent, and in all 10 with a 1 second timeout. With the breaker too, none. And 112 of 313 pages needing X went out without recommendations.",
+      "caption": "A timeout alone still costs a worker for 250 ms on every call to X",
+      "durationInFrames": 1056,
+      "traceStep": 47,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "limit",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "limit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "narration": "Checked over seeds 1 to 10, hangs of 2, 5, and 10 seconds, and 10, 20, and 30 percent of requests needing X: with no fix a rule broke in 89 of 90 runs, the timeout alone in 14, and the breaker alone in 89, because a call that hangs never fails and the breaker never opens. With both, none. It assumes a 250 millisecond timeout and a breaker that opens after 5 failures in a row and retries after 2 seconds.",
+      "caption": "Seeds 1–10 × 3 hangs × 3 mixes: no fix 89 broken, timeout + breaker 0 of 90",
+      "durationInFrames": 1020,
+      "traceStep": 48,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "no-fix",
+            "both"
+          ]
+        },
+        {
+          "id": "answer",
+          "enterAt": 0,
+          "type": "result",
+          "title": "Runs breaking a rule (both fixes)",
+          "detail": "Seeds 1–10 × 2/5/10 s hangs × 10/20/30% needing X",
+          "showsAnswer": true,
+          "tone": "success"
+        }
+      ]
+    }
+  ]
+}

@@ -174,6 +174,19 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
                 {summary.stampedeProof.fixed === 0 ? "✓" : "✕"} (needs one app node or coordinated
                 single-flight, a fetch that succeeds, and jittered TTLs)
               </p>
+            ) : summary?.dependencyProof ? (
+              <p className="font-mono text-xs">
+                Over seeds {summary.dependencyProof.seeds[0]}–{summary.dependencyProof.seeds[1]} × hangs of{" "}
+                {summary.dependencyProof.hangs.map((ms) => `${ms / 1000} s`).join(", ")} ×{" "}
+                {summary.dependencyProof.shares.map((x) => `${Math.round(x * 100)}%`).join(", ")} needing X,{" "}
+                {summary.dependencyProof.rps} requests a second, {summary.dependencyProof.workers} workers:
+                rule 1 · rule 2 broken in{" "}
+                {summary.dependencyProof.setups
+                  .map((x) => `${x.rule1} · ${x.rule2} of ${summary.dependencyProof!.runs} (${x.name})`)
+                  .join(", ")}{" "}
+                {summary.dependencyProof.fixed === 0 ? "✓" : "✕"} (a {summary.dependencyProof.timeoutMs} ms
+                timeout; the breaker opens after {summary.dependencyProof.breakerFailures} failures in a row)
+              </p>
             ) : summary?.retryProof ? (
               <p className="font-mono text-xs">
                 Over seeds {summary.retryProof.seeds[0]}–{summary.retryProof.seeds[1]} × slowdowns of{" "}

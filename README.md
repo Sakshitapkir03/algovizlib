@@ -39,9 +39,11 @@ review queue of what to revisit.
   counts. "Retries made the outage worse" shows clients retrying at once after a 2-second slowdown burying the
   service in requests nobody waits for, so the outage outlasts the slowdown, then a retry budget with backoff and
   jitter letting it recover, checked over a stated range of seeds, slowdowns, and traffic, with shedding and the
-  budget's cost measured. Learners can change the failures, timings, safeguards, traffic, servers, replication lag,
-  editors, invalidation, caching, and retry policy and replay their own scenario. The rest of the curriculum is
-  planned.
+  budget's cost measured. "One dependency hangs, everything hangs" shows calls with no timeout to a hanging
+  recommendations service tying up every worker, so pages that never needed it fail too, then a timeout and a circuit
+  breaker (closed, open, half-open) keeping them unaffected, with each fix alone measured. Learners can change the
+  failures, timings, safeguards, traffic, servers, replication lag, editors, invalidation, caching, retry policy, and
+  timeouts and replay their own scenario. The rest of the curriculum is planned.
 - **A curated catalog.** 20 patterns in four groups, 4–8 problems each with easy, medium, and hard. Statements are
   original, examples are machine-checked, hints are progressive, and the approach stays hidden behind a toggle.
 - **Quick checks.** 89 of the videos pause before a few key steps and ask what happens next (220 questions). Questions
@@ -81,7 +83,7 @@ ElevenLabs and ffmpeg (offline narration) · Vercel AI SDK (offline generation, 
 
 ## Testing
 
-`pnpm test` runs **2,715 tests in 51 files** in about 15 seconds, with no network access. Among them:
+`pnpm test` runs **2,753 tests in 52 files** in about 15 seconds, with no network access. Among them:
 
 - **321 catalog examples** are checked against 103 independent reference solutions (test-only code), using each
   problem's judge.
