@@ -4,8 +4,9 @@ algovizlib teaches algorithm patterns with short animated videos. It covers 103 
 sliding window, dynamic programming, graphs, and the rest), and every problem has a video that explains the approach
 through a concrete example, not line by line through code. Each video is generated from the algorithm's own trace, so
 every pointer, comparison, and table cell on screen is what the real algorithm does on that input, checked by a
-validator before it ships. Learners can pause on quick checks, step through their own input, track progress, and get a
-review queue of what to revisit.
+validator before it ships. A system design section replays real classes of production incidents in a deterministic
+simulation (10 lessons live, more coming). Learners can pause on quick checks, step through their own input, ask an AI
+tutor about the step on screen, track progress, and get a review queue of what to revisit.
 
 **Live: [algovizlib.vercel.app](https://algovizlib.vercel.app)**
 
@@ -21,38 +22,35 @@ review queue of what to revisit.
   street of houses) or through one analogy for abstract problems (a price-sorted shelf for two pointers). There are 47
   visual primitives, including bars, linked lists, trees, grids, heaps, DP tables, tries, union-find forests, and
   timelines.
-- **System design as incident replays.** "Why was the customer charged twice?" replays a lost answer and a retry
-  message by message in a deterministic, seeded simulation, then replays the fix (an idempotency key, claimed first,
-  stored with the result, forwarded to the payment provider). The fix is checked against every single and double lost message on both
-  hops. "Is one server enough?" estimates the peak, measures where one server saturates, and only then adds a load
-  balancer and a second server (the validator enforces that order). "One slow server takes everyone down" follows
-  requests through a round-robin balancer to a degraded server, then replays the incident with least-outstanding
-  routing and health checks. "I posted a comment and it vanished" follows one user's comment from the primary
-  database through a lagging replication stream to a read replica, shows how often reads come back stale as lag grows,
-  then replays it with read-your-writes and measures the load the fix moves back to the primary. "Two edits, one
-  lost" shows two clerks' read → modify → write silently losing a sale, then compare-and-set on the version rejecting
-  the stale write; every interleaving of two and of three editors is enumerated, and the retries the fix costs under
-  contention are measured. "The price changed but users see the old one" shows a cache serving an old price until
-  it expires, the race that survives deleting the entry on update, and versioned invalidation closing it, checked over
-  every interleaving. "Everything fell over when the cache expired" shows keys set together expiring together and
-  flooding the database, then single-flight and jittered TTLs, checked over a stated range of seeds, traffic, and key
-  counts. "Retries made the outage worse" shows clients retrying at once after a 2-second slowdown burying the
-  service in requests nobody waits for, so the outage outlasts the slowdown, then a retry budget with backoff and
-  jitter letting it recover, checked over a stated range of seeds, slowdowns, and traffic, with shedding and the
-  budget's cost measured. "One dependency hangs, everything hangs" shows calls with no timeout to a hanging
-  recommendations service tying up every worker, so pages that never needed it fail too, then a timeout and a circuit
-  breaker (closed, open, half-open) keeping them unaffected, with each fix alone measured. "The queue ate all the
-  memory" shows a surge of uploads growing an unbounded in-memory queue until thumbnails come too late (Little's law)
-  and the process crashes, losing every queued job, then a bounded queue with each full-queue policy (reject, block,
-  drop oldest) measured for what it loses or delays. Learners can change the failures, timings, safeguards, traffic,
-  servers, replication lag, editors, invalidation, caching, retry policy, timeouts, and queue bounds and replay their
-  own scenario. The rest of the curriculum is planned.
+- **System design: 10 lessons live, more coming.** Each lesson replays a real class of incident request by request in
+  a deterministic, seeded simulation, then replays the fix under the same failures, and checks precise rules over a
+  stated range of seeds and settings (or over every interleaving or lost message). Every number on screen comes from
+  the simulation, and each fix's honest limits and costs are measured too:
+  - "Why was the customer charged twice?" (idempotency keys, checked against every single and double lost message)
+  - "Is one server enough?" (a growth story: estimate, measure the bottleneck, only then add a balancer and a server)
+  - "One slow server takes everyone down" (least-outstanding routing and health checks)
+  - "I posted a comment and it vanished" (replica lag and read-your-writes)
+  - "Two edits, one lost" (lost updates and compare-and-set, every interleaving enumerated)
+  - "The price changed but users see the old one" (cache invalidation races and versioned invalidation)
+  - "Everything fell over when the cache expired" (cache stampedes, single-flight, jittered TTLs)
+  - "Retries made the outage worse" (retry storms, backoff with jitter, retry budgets)
+  - "One dependency hangs, everything hangs" (timeouts and circuit breakers)
+  - "The queue ate all the memory" (bounded queues, Little's law, reject / block / drop-oldest)
+
+  Each lesson has "Your scenario": learners change the failures, traffic, and safeguards and replay their own
+  simulation, checked like the original.
+
 - **A curated catalog.** 20 patterns in four groups, 4–8 problems each with easy, medium, and hard. Statements are
   original, examples are machine-checked, hints are progressive, and the approach stays hidden behind a toggle.
-- **Quick checks.** 89 of the videos pause before a few key steps and ask what happens next (220 questions). Questions
-  come from the trace, so the right answer is always the algorithm's own.
+- **Quick checks.** 89 of the 103 DSA videos and all 10 system design lessons pause before a few key steps and ask what
+  happens next (220 and 29 questions). Questions come from the trace or the simulation, and a validator recomputes
+  every answer, so the right answer is always what the algorithm or the system actually did.
+- **An AI tutor ("Ask about this step").** Beside the video, a learner can ask about the moment on screen. The answer is
+  grounded in that step's trace or simulation state (the server builds the context; the browser sends only the
+  question), with per-user and global daily limits, cached answers for suggested questions, and prompt-injection
+  attempts declined before any model call. It's behind a flag and needs a signed-in, verified account.
 - **Try your own input.** On 70 problems the learner can type an input (or press Random), and the browser runs the same
-  trace, builds and validates a walkthrough, and plays it. No server is involved.
+  trace, builds and validates a walkthrough, and plays it. No server is involved. Share links encode the input.
 - **Progress and a review queue.** Each problem has a status (Not started, Learning, or Done) and videos resume where
   they stopped. `/review` lists what to revisit: missed quick checks, Done problems on spaced intervals (3, 7, 21, 60
   days), unfinished videos, and stale Learning problems.
@@ -86,7 +84,7 @@ ElevenLabs and ffmpeg (offline narration) · Vercel AI SDK (offline generation, 
 
 ## Testing
 
-`pnpm test` runs **2,791 tests in 53 files** in about 15 seconds, with no network access. Among them:
+`pnpm test` runs **2,791 tests in 53 files** in one to two minutes, with no network access. Among them:
 
 - **321 catalog examples** are checked against 103 independent reference solutions (test-only code), using each
   problem's judge.
@@ -97,10 +95,11 @@ ElevenLabs and ffmpeg (offline narration) · Vercel AI SDK (offline generation, 
 - **220 quick-check questions** are validated against their traces, and every word must be on screen.
 - **70 "Try your own input" specs** run on seeded random inputs. Each must match the reference answer and build a
   walkthrough that validates and fits.
-- **The system design simulation:** event order, seeding, and exact replays; the flagship's four replays against
-  hand-computed outcomes; the fix against every single and paired lost message on both hops (0 double charges) and
-  each safeguard shown necessary; validator mutations; and every "Your scenario" combination built, validated, and
-  fitted to a phone.
+- **The system design simulations:** event order, seeding, and exact replays; each lesson's rules broken without the
+  fix and holding with it over its stated range (or every interleaving or lost message); each fix's limits and costs;
+  quick checks with mutations that the validator must catch; validator mutations; every "Your scenario" combination
+  (over 1,100 across the lessons) built, validated, and fitted to a phone; and pins that adding a lesson leaves every
+  existing video and trace byte-identical.
 - Auth, rate limits, account linking, progress merging, the review queue, the tutor's grounding and limits, and the
   narration pipeline. Postgres integration tests run against a local database.
 
