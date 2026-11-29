@@ -50,5 +50,19 @@ The cost: some users get an error sooner, when the budget refuses their retry, a
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "idempotency",
+      slug: "charged-twice",
+      reason:
+        "Retrying is only safe when a repeated request can't repeat its effect, which the idempotency key in that lesson guarantees.",
+    },
+    {
+      topicSlug: "queues",
+      slug: "runaway-queue",
+      reason:
+        "There a full queue rejects uploads, and those clients need this lesson's backoff and retry budget to try again safely.",
+    },
+  ],
   tags: ["retries", "retry storm", "backoff", "load"],
 });

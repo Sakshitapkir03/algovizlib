@@ -53,5 +53,13 @@ Everyone else still reads from the replica, and so does Ana once it has caught u
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "caching",
+      slug: "stale-price",
+      reason:
+        "Both serve a read from a copy that hasn't caught up with a write the user was already told succeeded: there a cache entry.",
+    },
+  ],
   tags: ["replication", "consistency", "read-your-writes"],
 });

@@ -57,5 +57,19 @@ Least-outstanding alone still sends the slow server a request whenever it has a 
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "estimates",
+      slug: "one-server",
+      reason:
+        "That lesson measures one server saturating before adding the second server and the balancer this lesson starts from.",
+    },
+    {
+      topicSlug: "timeouts",
+      slug: "hanging-dependency",
+      reason:
+        "Both show slow work holding every worker until requests that had nothing to do with it fail too.",
+    },
+  ],
   tags: ["load balancing", "health checks", "latency"],
 });

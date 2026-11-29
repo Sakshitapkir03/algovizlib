@@ -46,5 +46,13 @@ The database was never the problem: it stayed a few percent busy the whole time.
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "load-balancing",
+      slug: "slow-server",
+      reason:
+        "The second server here sits behind a round-robin balancer, and that lesson shows round robin failing when one server slows down.",
+    },
+  ],
   tags: ["capacity", "load balancing", "estimates"],
 });

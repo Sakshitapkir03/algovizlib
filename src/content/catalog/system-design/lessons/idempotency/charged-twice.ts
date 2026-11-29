@@ -74,5 +74,13 @@ The client was right to retry: from where it sits, a lost answer and a lost requ
       reason: "The API finds a retry's stored result by looking its key up in a hash map, in one step.",
     },
   ],
+  relatedLessons: [
+    {
+      topicSlug: "idempotency",
+      slug: "retry-storm",
+      reason:
+        "Here one retry charges a customer twice; there retries from every client at once keep a slowed service down after it recovers.",
+    },
+  ],
   tags: ["idempotency", "retries", "payments"],
 });

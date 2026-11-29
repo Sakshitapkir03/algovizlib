@@ -61,5 +61,13 @@ The cost: while the breaker is open, pages that wanted recommendations go out wi
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "load-balancing",
+      slug: "slow-server",
+      reason:
+        "Both show slow work holding workers until unrelated requests fail; there the slow part is one server behind a balancer.",
+    },
+  ],
   tags: ["timeouts", "circuit breaker", "fallback", "load"],
 });

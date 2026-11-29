@@ -235,8 +235,25 @@ describe("the lesson", () => {
     expect(lesson.relatedLessons.map((r) => `${r.topicSlug}/${r.slug}`)).toEqual(["idempotency/retry-storm"]);
     expect(lesson.relatedLessons[0].reason).toMatch(/backoff and a budget/);
     for (const l of getLessons())
-      for (const r of l.relatedLessons)
+      for (const r of l.relatedLessons) {
         expect(getLesson(r.topicSlug, r.slug), `${l.slug} → ${r.slug}`).toBeDefined();
+        expect(`${r.topicSlug}/${r.slug}`).not.toBe(`${l.topicSlug}/${l.slug}`);
+      }
+    // Only where the connection is real: some lessons link none.
+    expect(
+      Object.fromEntries(getLessons().map((l) => [l.slug, l.relatedLessons.map((r) => r.slug).join(" ")])),
+    ).toEqual({
+      "charged-twice": "retry-storm",
+      "one-server": "slow-server",
+      "slow-server": "one-server hanging-dependency",
+      "vanished-comment": "stale-price",
+      "lost-update": "stale-price",
+      "stale-price": "stampede vanished-comment lost-update",
+      stampede: "stale-price",
+      "retry-storm": "charged-twice runaway-queue",
+      "hanging-dependency": "slow-server",
+      "runaway-queue": "retry-storm",
+    });
   });
 
   it("asks Ana's wait, Cara's fate, and which job drop-oldest removes, each proven from the record", () => {

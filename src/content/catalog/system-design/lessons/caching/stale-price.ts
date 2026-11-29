@@ -55,5 +55,25 @@ The cost: every invalidation sends the next reads to the database until one stor
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "caching",
+      slug: "stampede",
+      reason:
+        "Same cache-aside pattern: here the danger is an entry that's out of date, there entries expiring together and flooding the database.",
+    },
+    {
+      topicSlug: "replication",
+      slug: "vanished-comment",
+      reason:
+        "Both serve a read from a copy that's behind a confirmed write: here a cache entry, there a read replica.",
+    },
+    {
+      topicSlug: "consistency",
+      slug: "lost-update",
+      reason:
+        "The versioned store here is compare-and-set applied to a cache: a write carrying an older version is kept out.",
+    },
+  ],
   tags: ["caching", "cache invalidation", "consistency"],
 });

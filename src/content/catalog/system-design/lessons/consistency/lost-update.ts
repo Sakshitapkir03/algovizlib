@@ -55,5 +55,13 @@ The cost: a clerk who loses the race has to retry, and the more people edit the 
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "caching",
+      slug: "stale-price",
+      reason:
+        "The cache there keeps an older price out with a version check, the same compare-before-write idea as compare-and-set here.",
+    },
+  ],
   tags: ["consistency", "concurrency", "compare-and-set"],
 });

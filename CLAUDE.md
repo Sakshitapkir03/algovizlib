@@ -1734,7 +1734,9 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   plain first-in, first-out buffer; Sliding Window Maximum's deque also drops by value, which would mislead). Every
   existing video was pixel-identical before and after (all 112).
 - **Related lessons** on a lesson are `{ topicSlug, slug, reason }` (default none), shown under "Related lessons" with
-  the reason; a test checks every one resolves to a built lesson.
+  the reason, one sentence from the learner's point of view; only where the connection is real (some lessons link
+  none, and links needn't go both ways). A test checks every one resolves to a built lesson, none links itself, and
+  pins the list. Adding them changes only lesson pages: every video was pixel-identical before and after.
 - **Related patterns** on a lesson are `{ slug, reason }`, the reason one sentence the page shows, from the learner's
   point of view (what they see in the lesson, never an implementation detail like the event heap); a lesson may have
   none ("Is one server enough?" has none). Planned lessons carry no links.

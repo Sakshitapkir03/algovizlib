@@ -54,5 +54,13 @@ The cost: a request that waits takes as long as the fetch it waits on. And singl
     },
   ],
   relatedPatterns: [],
+  relatedLessons: [
+    {
+      topicSlug: "caching",
+      slug: "stale-price",
+      reason:
+        "Same cache-aside pattern: here entries expiring together flood the database, there an entry outlives its price change.",
+    },
+  ],
   tags: ["caching", "cache stampede", "load"],
 });
