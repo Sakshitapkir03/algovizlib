@@ -111,6 +111,12 @@ export const quickCheckClaimSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("full-queue") }),
   /** Runaway queue: "Which job does drop-oldest remove?" (`dropOptions`). */
   z.object({ kind: z.literal("drop-which") }),
+  /** Noisy client: "Why does Ana's request wait?" (`starveOptions`, asked only when one owner is a majority). */
+  z.object({ kind: z.literal("starved-by") }),
+  /** Noisy client: "Does this request get a token?" (`tokenOptions`). */
+  z.object({ kind: z.literal("limit-token") }),
+  /** Noisy client: "What Retry-After does the 429 carry?" (`retryAfterOptions`, asked only when clear). */
+  z.object({ kind: z.literal("retry-after") }),
 ]);
 
 /** A queued job's wait, in three ranges around the deadline: under half of it, half to all of it, past it. */
@@ -154,6 +160,45 @@ export const dropOptions = (oldest: string, arriving: string) => ({
   arriving: `${arriving}, the one arriving`,
   random: "A random queued job",
 });
+
+/** Why a request waits behind a shared queue: whose requests make up most of what's ahead of it. */
+export const starveOptions = (flooder: string, own: string) => ({
+  flood: `Most requests ahead are ${flooder}'s`,
+  normal: "Other clients' normal traffic",
+  own: `${own} sent too many itself`,
+});
+/** Whose requests are a strict majority of those ahead (none: no one is). */
+export function majorityAhead(ahead: number, aheadFlood: number, aheadOwn: number) {
+  const others = ahead - aheadFlood - aheadOwn;
+  return aheadFlood * 2 > ahead
+    ? "flood"
+    : others * 2 > ahead
+      ? "normal"
+      : aheadOwn * 2 > ahead
+        ? "own"
+        : undefined;
+}
+/** Whether a request gets a token from its own client's bucket (another client's flood never takes it). */
+export const tokenOptions = (flooder: string, client: string) => ({
+  yes: "Yes: it takes a token",
+  no: "No: it gets a 429",
+  ...(client !== flooder && { flood: `No: ${flooder}'s flood used them up` }),
+});
+/**
+ * A 429's Retry-After, the time to refill the rest of one token, against a whole token's refill and a full bucket's.
+ * Asked only when the bucket holds at least a fifth of a token, so the answer is clearly not a whole token's refill.
+ */
+export function retryAfterOptions(milli: number, limit: { rps: number; burst: number }) {
+  const full = Math.round(1000 / limit.rps);
+  const wait = Math.max(0, Math.ceil((1000 - milli) / limit.rps));
+  const clear = wait >= 1 && wait <= 0.8 * (1000 / limit.rps);
+  const bucket = Math.round((limit.burst * 1000) / limit.rps);
+  return {
+    clear,
+    answer: `${wait} ms`,
+    options: [`${wait} ms`, `${full} ms`, bucket === full ? "0 ms" : `${bucket} ms`],
+  };
+}
 
 /** Why a request that doesn't need X waits in the queue. */
 export const WAIT_REASON_OPTIONS = {

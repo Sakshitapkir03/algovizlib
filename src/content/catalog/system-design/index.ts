@@ -9,6 +9,7 @@ import { lostUpdate } from "./lessons/consistency/lost-update";
 import { slowServer } from "./lessons/load-balancing/slow-server";
 import { hangingDependency } from "./lessons/timeouts/hanging-dependency";
 import { runawayQueue } from "./lessons/queues/runaway-queue";
+import { noisyClient } from "./lessons/rate-limiting/noisy-client";
 import { vanishedComment } from "./lessons/replication/vanished-comment";
 import { topicGroups, topics } from "./topics";
 
@@ -46,14 +47,7 @@ export const lessons: readonly AnyLesson[] = [
   chargedTwice,
   retryStorm,
   runawayQueue,
-  planned(
-    "rate-limiting",
-    "noisy-client",
-    "One client starves the rest",
-    "incident",
-    "One customer's script made the API slow for everyone.",
-    0,
-  ),
+  noisyClient,
   hangingDependency,
   planned(
     "case-studies",

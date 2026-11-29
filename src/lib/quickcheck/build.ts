@@ -7,6 +7,10 @@ import { breakerState, callReachesX } from "@/lib/sim/dependency";
 
 import {
   BREAKER_OPTIONS,
+  majorityAhead,
+  retryAfterOptions,
+  starveOptions,
+  tokenOptions,
   clearWait,
   dropOptions,
   FULL_OPTIONS,
@@ -162,6 +166,48 @@ const shownVersions = (step: TraceStep) =>
   (step.sim?.tables ?? []).flatMap((t) => t.rows.map((r) => r.cells[0])).filter((c) => /^v\d+$/.test(c));
 
 const KINDS: ((ctx: Ctx) => Made | undefined)[] = [
+  // A noisy client. A rate-limited request asks the 429's Retry-After when the bucket's numbers settle it clearly, else
+  // whether it gets a token; with no limits, a waiting request asks whose requests fill the queue ahead of it.
+  ({ step, scene }) => {
+    const q = step.sim?.limitRequest;
+    if (
+      !q ||
+      !scene.elements.some(
+        (x) => x.type === "data-table" && (x.show.includes("bucket") || x.show.includes("queue")),
+      )
+    )
+      return undefined;
+    const who = q.person === q.request || q.person === q.client ? q.client : q.person;
+    if (q.limit && q.tokensMilli !== undefined) {
+      const shown = (Math.floor(q.tokensMilli / 10) / 100).toFixed(2);
+      const ra = retryAfterOptions(q.tokensMilli, q.limit);
+      if (q.decision === "limited" && ra.clear)
+        return made(
+          `${q.client}'s bucket holds ${shown} tokens and refills ${q.limit.rps} a second. What Retry-After does the 429 carry?`,
+          ra.options,
+          ra.answer,
+          { kind: "retry-after" },
+        );
+      const options = tokenOptions(q.floodClient, q.client);
+      return made(
+        `${who}'s request ${q.request} finds ${shown} tokens in ${q.client}'s bucket. Does it get a token?`,
+        Object.values(options),
+        q.decision === "admitted" ? options.yes : options.no,
+        { kind: "limit-token" },
+      );
+    }
+    // The flooding client's own request isn't asked: its own requests are the flood.
+    if (q.limit || q.client === q.floodClient || q.ahead === 0 || q.busy < q.workers) return undefined;
+    const owner = majorityAhead(q.ahead, q.aheadFlood, q.aheadOwn);
+    if (!owner) return undefined;
+    const options = starveOptions(q.floodClient, q.client);
+    return made(
+      `${who}'s request ${q.request} joins ${q.ahead} waiting requests. Why does it wait so long?`,
+      Object.values(options),
+      options[owner],
+      { kind: "starved-by" },
+    );
+  },
   // A runaway queue. An upload that finds the queue full asks what drop-oldest removes, or what the policy does; one
   // that's queued asks roughly how long it waits, only when the queue table's numbers settle it with a clear margin
   // and agree with the wait the simulation recorded.

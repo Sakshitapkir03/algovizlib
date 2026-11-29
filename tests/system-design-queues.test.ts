@@ -253,6 +253,7 @@ describe("the lesson", () => {
       "retry-storm": "charged-twice runaway-queue",
       "hanging-dependency": "slow-server",
       "runaway-queue": "retry-storm",
+      "noisy-client": "retry-storm runaway-queue",
     });
   });
 
@@ -427,7 +428,8 @@ describe("existing lessons and videos are unchanged", () => {
       }
     };
     walk("src/content/storyboards/generated");
-    const existing = files.filter((f) => !f.includes(`queues${path.sep}runaway-queue`)).sort();
+    const later = [`queues${path.sep}runaway-queue`, `rate-limiting${path.sep}noisy-client`];
+    const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
     for (const f of existing) h.update(f).update(readFileSync(f));
     expect([existing.length, h.digest("hex").slice(0, 16)]).toEqual([111, "74a98d1916e117ef"]);
@@ -437,7 +439,7 @@ describe("existing lessons and videos are unchanged", () => {
     const h = createHash("sha256");
     const ids = storyboards
       .map((s) => s.id)
-      .filter((id) => id !== "queues-runaway-queue")
+      .filter((id) => !["queues-runaway-queue", "rate-limiting-noisy-client"].includes(id))
       .sort();
     for (const id of ids) h.update(id).update(JSON.stringify(storyboards.find((s) => s.id === id)));
     expect([ids.length, h.digest("hex").slice(0, 16)]).toEqual([112, "89c7563911592db1"]);
@@ -458,5 +460,5 @@ describe("existing lessons and videos are unchanged", () => {
     expect(hash("caching", "stampede")).toBe("140a6a1171fcd0ee");
     expect(hash("idempotency", "retry-storm")).toBe("e83245ef09df6d32");
     expect(hash("timeouts", "hanging-dependency")).toBe("c6f981815baf4966");
-  });
+  }, 60_000);
 });

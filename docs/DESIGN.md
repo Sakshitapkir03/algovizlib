@@ -110,6 +110,21 @@ crashes), block 158, reject and drop-oldest 0 (rules: memory never passes its li
 within 10 s of its upload or dropped with its uploader told). Autoscaling and durable queues are described, not
 simulated.
 
+**"One client starves the rest."** Ten clients send 8 requests a second each to one API whose 8 workers finish about
+200 a second; clients give up after 1 s. From 5 s, C1 (a partner's sync job stuck in a retry loop) sends 160 a second
+for 20 s. With one shared queue the queue reaches 603, mostly C1's, and from 15 to 20 s not one of 1,147 requests is
+answered in time, from any client; Ana's request joins 281 waiting, 201 of them C1's. A token bucket per client (16 a
+second, burst 16: twice the normal rate, the limits 80% of capacity) answers C1's excess with an immediate 429 and
+Retry-After, the time to its next token (46 ms for a bucket holding 0.26 tokens), and every other client gets 100%
+answered with no 429s. The costs are measured: a legitimate batch of 30 has 29 refused with a burst of 1 (plus 413
+ordinary requests, since random traffic clumps), 14 with 16, none with 40; limits at a client's own average refuse its
+clumps (8 of 10 runs), and limits adding up to 150% of capacity overload the API when every client uses them (10 of
+10). Over seeds 1–10 × 5/10/20× floods × 5/10/20 clients sharing 80 requests a second, on one server: no limits starve
+a client in 30 of 90 runs (and exceed the limit in all 90), a burst of 1 refuses well-behaved clients in 90, the limits
+break neither rule (rules: every well-behaved client at least 90% answered in time while one floods; no client admitted
+more than burst + rate × window in any window, checked exactly). Several servers and fixed and sliding windows are
+described, not simulated.
+
 **"One dependency hangs, everything hangs."** 100 requests a second reach a product-page service with 8 workers;
 20% also call the recommendations service, X. From 3 s X hangs for 5 s. With no timeout, each call holds a worker,
 all 8 are waiting on X within half a second, and product pages that never needed X go from all answered to 0 of 74 a

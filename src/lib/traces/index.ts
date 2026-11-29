@@ -68,6 +68,7 @@ import { stampedeTrace } from "./system-design/stampede";
 import { retryStormTrace } from "./system-design/retry-storm";
 import { hangingDependencyTrace } from "./system-design/hanging-dependency";
 import { runawayQueueTrace } from "./system-design/runaway-queue";
+import { noisyClientTrace } from "./system-design/noisy-client";
 import { floodFillTrace } from "./graphs-bfs/flood-fill";
 import { numberOfIslandsTrace } from "./graphs-bfs/number-of-islands";
 import { rottingOrangesTrace } from "./graphs-bfs/rotting-oranges";
@@ -233,6 +234,7 @@ const definitions = [
   retryStormTrace,
   hangingDependencyTrace,
   runawayQueueTrace,
+  noisyClientTrace,
 ] as const;
 
 // Each definition is typed with its own argument tuple; the registry erases that behind `runTrace`, which

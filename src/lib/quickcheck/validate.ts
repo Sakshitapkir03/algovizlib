@@ -3,9 +3,14 @@ import type { Trace, TraceStep } from "@/lib/traces/types";
 
 import { breakerState, callReachesX } from "@/lib/sim/dependency";
 import { onFull } from "@/lib/sim/queues";
+import { retryAfterMs, takesToken } from "@/lib/sim/rate-limit";
 
 import {
   BREAKER_OPTIONS,
+  majorityAhead,
+  retryAfterOptions,
+  starveOptions,
+  tokenOptions,
   clearWait,
   clearWaitRange,
   dropOptions,
@@ -466,6 +471,39 @@ function truth(
       if (q.dropped !== q.oldest) throw new Error("the job dropped wasn't the oldest queued");
       const named = Object.entries(dropOptions(q.oldest, q.job)).find(([, words]) => words === option)?.[0];
       return named === undefined ? undefined : named === "oldest";
+    }
+    case "starved-by": {
+      const q = step.sim?.limitRequest;
+      if (!q || q.limit) return undefined;
+      // It waits because every worker is busy; what's ahead of it is mostly the flood's, other clients', or its own.
+      if (q.ahead === 0 || q.busy < q.workers) throw new Error("the request isn't waiting");
+      if (q.client === q.floodClient) throw new Error("the request is the flooding client's own");
+      if (q.aheadFlood + q.aheadOwn > q.ahead) throw new Error("the queue's owners don't add up");
+      const owner = majorityAhead(q.ahead, q.aheadFlood, q.aheadOwn);
+      if (owner === undefined) throw new Error("no one's requests are a majority of the queue");
+      const named = Object.entries(starveOptions(q.floodClient, q.client)).find(([, w]) => w === option)?.[0];
+      return named === undefined ? undefined : named === owner;
+    }
+    case "limit-token": {
+      const q = step.sim?.limitRequest;
+      if (!q?.limit || q.tokensMilli === undefined) return undefined;
+      if (q.tokensMilli > q.limit.burst * 1000) throw new Error("the bucket holds more than its burst");
+      // A whole token in the client's own bucket lets it through; another client's flood never touches that bucket.
+      const gets = takesToken(q.tokensMilli);
+      if (gets !== (q.decision === "admitted"))
+        throw new Error("the request didn't get what its bucket decides");
+      const named = Object.entries(tokenOptions(q.floodClient, q.client)).find(([, w]) => w === option)?.[0];
+      return named === undefined ? undefined : named === "yes" ? gets : named === "no" ? !gets : false;
+    }
+    case "retry-after": {
+      const q = step.sim?.limitRequest;
+      if (!q?.limit || q.tokensMilli === undefined || q.decision !== "limited") return undefined;
+      // Retry-After is the time to refill the rest of one token at the client's rate.
+      if (retryAfterMs(q.tokensMilli, q.limit) !== q.retryAfterMs)
+        throw new Error("the 429's Retry-After isn't the time to the next token");
+      const ra = retryAfterOptions(q.tokensMilli, q.limit);
+      if (!ra.clear) throw new Error("the bucket's numbers don't settle the Retry-After clearly");
+      return ra.options.includes(option) ? option === ra.answer : undefined;
     }
     case "why-waiting": {
       const d = step.sim?.dependency;

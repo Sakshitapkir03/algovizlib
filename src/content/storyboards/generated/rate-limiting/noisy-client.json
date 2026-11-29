@@ -1,0 +1,319 @@
+{
+  "id": "rate-limiting-noisy-client",
+  "title": "One client starves the rest",
+  "concept": "Rate limiting",
+  "category": "system-design",
+  "summary": "One client's flood fills a shared API's queue, so every well-behaved client's requests wait past their timeout; a per-client token bucket answers the flood with 429s and keeps everyone else answered in time.",
+  "exampleSource": "problem-native",
+  "tags": [
+    "rate limiting",
+    "token bucket",
+    "429",
+    "fairness"
+  ],
+  "takeaway": {
+    "pattern": "A per-client token bucket in front of shared capacity",
+    "summary": "Give each client a bucket that refills at its rate and holds a burst; answer requests that find no token with an immediate 429 and Retry-After, and keep the limits' total under what the server can do.",
+    "timeComplexity": "One bucket check per request (refill, then take a token)",
+    "spaceComplexity": "One bucket (tokens and a time) per client",
+    "whenToUse": [
+      "Any service many clients share, where one can send far more than its share",
+      "Protecting capacity from misbehaving retry loops, scrapers, and runaway jobs"
+    ]
+  },
+  "trace": {
+    "problem": "rate-limiting/noisy-client",
+    "args": [
+      [
+        {
+          "label": "no limits",
+          "seed": 1,
+          "limit": null,
+          "follow": [
+            {
+              "name": "Ana",
+              "client": 3,
+              "atMs": 14000
+            }
+          ]
+        },
+        {
+          "label": "limits",
+          "seed": 1,
+          "limit": {
+            "rps": 16,
+            "burst": 16
+          },
+          "follow": [
+            {
+              "name": "C1",
+              "client": 0,
+              "atMs": 11750
+            },
+            {
+              "name": "Ana",
+              "client": 3,
+              "atMs": 14000
+            }
+          ]
+        }
+      ],
+      {
+        "seeds": [
+          1,
+          10
+        ],
+        "factors": [
+          5,
+          10,
+          20
+        ],
+        "clients": [
+          5,
+          10,
+          20
+        ]
+      }
+    ]
+  },
+  "generation": {
+    "promptVersion": "system-design-v3",
+    "provider": "claude-code",
+    "model": "claude-opus-5-5",
+    "generatedAt": "2026-11-29T22:17:53.212Z",
+    "repairAttempts": 1
+  },
+  "scenes": [
+    {
+      "id": "report",
+      "narration": "A public API serves ten client apps, each sending about 8 requests a second. Its 8 workers finish about 200 a second, so normal traffic, 80 a second, uses well under half. Clients give up on a request after one second. Then a partner's sync job, client C1, gets stuck in a retry loop and sends 160 requests a second for 20 seconds. Service times are illustrative.",
+      "caption": "Ten apps share one API; one partner's sync job starts flooding it",
+      "durationInFrames": 840,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        }
+      ]
+    },
+    {
+      "id": "ana",
+      "narration": "Follow Ana, using client C4's app. At 14 seconds her request, R2484, joins 281 waiting requests, and 201 of them are C1's. Only 7 are C4's own. All 8 workers are busy, and the API finishes about 200 a second, so her request waits about 1.4 seconds, longer than the one second her app waits. Nothing about Ana or C4 changed: the flood's requests are simply ahead of her in the one shared queue.",
+      "caption": "14 s: Ana's request joins 281 waiting requests, 201 of them C1's",
+      "durationInFrames": 924,
+      "traceStep": 3,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "queue",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "queue"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "starved",
+      "narration": "Ana's answer came after her app had given up. From 15 to 20 seconds, 1147 requests arrived, 778 of them C1's, against an API that finishes about 200 a second. The queue reached 479, and not one request was answered in time, from any client. The workers were busy the whole time, mostly on work no one was still waiting for.",
+      "caption": "15–20 s: the queue reaches 479, and no client gets an answer in time",
+      "durationInFrames": 768,
+      "traceStep": 7,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "requests / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "worst",
+            "queued"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idea",
+      "narration": "The fix: give each client its own token bucket. It holds up to a burst of tokens and refills at the client's rate, here 16 a second with a burst of 16, twice each client's normal rate. A request takes a token and goes on. A request that finds less than a whole token gets an immediate 429, Too Many Requests, with Retry-After: the time until its next token. It never reaches a worker. Fixed windows, which count requests per second, are simpler but let a client send twice its limit across a window's edge; sliding windows close that gap with more memory or an estimate. They aren't simulated here.",
+      "caption": "The fix: a token bucket per client, and a 429 when it's empty",
+      "durationInFrames": 1356,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "fix",
+          "enterAt": 0,
+          "type": "choice",
+          "chosen": "a bucket per client",
+          "rejected": "one queue for all",
+          "reason": "a flood spends only its own client's tokens",
+          "label": "the limit"
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "narration": "Replay the same traffic with the limits on. At 11.8 seconds C1, flooding at 160 a second, sends R1977. Its bucket holds 0.26 tokens, less than one, so the limiter answers 429 at once, with Retry-After 46 milliseconds: the rest of a token, 0.74, at 16 a second. No worker is used. A client should wait that long before trying again; retrying at once just spends its tokens faster.",
+      "caption": "Same flood, limits on: C1's request finds 0.26 tokens and gets a 429",
+      "durationInFrames": 864,
+      "traceStep": 15,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "bucket",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "bucket"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ana-limited",
+      "narration": "At 14 seconds Ana sends the same request, R2484. C4's bucket holds 16 tokens, so it takes one, and it goes straight to a free worker: there's no queue, because C1's flood stops at the limiter. Each client has its own bucket, so C1 can't use up C4's tokens.",
+      "caption": "14 s: Ana's request finds C4's bucket full and goes straight to a worker",
+      "durationInFrames": 624,
+      "traceStep": 16,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "bucket",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "bucket"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fair",
+      "narration": "From 10 to 15 seconds, 1189 requests arrived, 808 of them C1's. 728 got a 429, every one of them C1's, and the 461 admitted were all answered in time. The worst well-behaved client got 100 percent, and the queue never passed one request. C1 still gets its 16 a second.",
+      "caption": "10–15 s with limits: every client but C1 gets 100% answered in time",
+      "durationInFrames": 648,
+      "traceStep": 19,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "requests / s",
+          "limitLine": false,
+          "labelUnit": "s",
+          "chips": false
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "worst",
+            "limited"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "burst",
+      "narration": "The limits have costs. A legitimate burst is limited too: with no flood, C3 sends a batch of 30 at once. With a burst of 1, 29 of them get a 429, and so do 413 ordinary requests from every client, because random traffic comes in clumps. With a burst of 16, 14 of the 30 are refused; with 40, none. The burst allowance absorbs clumps and batches, but it's also how much a flood gets through at once.",
+      "caption": "The cost: a legitimate batch of 30 is limited too, less with a bigger burst",
+      "durationInFrames": 985,
+      "traceStep": 25,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "burst",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "burst"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sizing",
+      "narration": "And the limit has to be chosen with total capacity in mind. Over seeds 1 to 10, the first number counts runs where a well-behaved client fell short while C1 flooded, the second runs where every client used its whole limit and admitted requests came too late. At 8 a second, a client's own average, its ordinary clumps got 429s in 8 of 10 runs. At 16, 80 percent of capacity, nothing broke. At 30, the limits add up to 150 percent of what the API can do, and all 10 runs overloaded.",
+      "caption": "Choose limits against capacity: 8/s is too tight, 30/s promises too much",
+      "durationInFrames": 1153,
+      "traceStep": 26,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "sizing",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "sizing"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "narration": "Checked over seeds 1 to 10, floods of 5, 10, and 20 times a client's rate, and 5, 10, and 20 clients sharing 80 requests a second, on a single API server. With no limits, a well-behaved client fell short in 30 of 90 runs, and the flood broke the limit rule in all 90. Limits with a burst of 1 refused well-behaved clients in all 90. Limits adding up to 80 percent of capacity, with a second's worth of burst, broke neither rule in any run. Across several servers, the buckets need a shared counter, and its race is a later case study.",
+      "caption": "Seeds 1–10 × 3 flood sizes × 5/10/20 clients, one server: limits 0 of 90",
+      "durationInFrames": 1285,
+      "traceStep": 27,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "no-limits",
+            "limits"
+          ]
+        },
+        {
+          "id": "answer",
+          "enterAt": 0,
+          "type": "result",
+          "title": "Runs breaking a rule (the fix)",
+          "detail": "Seeds 1–10 × 5/10/20× floods × 5/10/20 clients, one server",
+          "showsAnswer": true,
+          "tone": "success"
+        }
+      ]
+    }
+  ]
+}

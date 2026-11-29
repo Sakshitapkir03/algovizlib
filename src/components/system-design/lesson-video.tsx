@@ -33,6 +33,7 @@ const PANELS = {
     loading,
   }),
   "queues/runaway-queue": dynamic(() => import("./queue-scenario-panel"), { ssr: false, loading }),
+  "rate-limiting/noisy-client": dynamic(() => import("./limit-scenario-panel"), { ssr: false, loading }),
 } as const;
 
 /**

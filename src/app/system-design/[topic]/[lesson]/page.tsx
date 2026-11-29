@@ -178,6 +178,18 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
                 {summary.stampedeProof.fixed === 0 ? "✓" : "✕"} (needs one app node or coordinated
                 single-flight, a fetch that succeeds, and jittered TTLs)
               </p>
+            ) : summary?.limitProof ? (
+              <p className="font-mono text-xs">
+                Over seeds {summary.limitProof.seeds[0]}–{summary.limitProof.seeds[1]} × floods of{" "}
+                {summary.limitProof.factors.map((f) => `${f}×`).join(", ")} ×{" "}
+                {summary.limitProof.clients.join(", ")} clients: rule 1 · rule 2 broken in{" "}
+                {summary.limitProof.setups
+                  .map((x) => `${x.rule1} · ${x.rule2} of ${summary.limitProof!.runs} (${x.name})`)
+                  .join(", ")}{" "}
+                {summary.limitProof.fixed === 0 ? "✓" : "✕"} (one server; limits sum to{" "}
+                {Math.round(summary.limitProof.share * 100)}% of its {summary.limitProof.capacity} requests a
+                second)
+              </p>
             ) : summary?.queueProof ? (
               <p className="font-mono text-xs">
                 Over seeds {summary.queueProof.seeds[0]}–{summary.queueProof.seeds[1]} × surges of{" "}

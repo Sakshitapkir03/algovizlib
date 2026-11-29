@@ -1376,15 +1376,15 @@ lessons, built and planned; a built lesson lives at `/system-design/<topic>/<slu
 quick checks, reviews, and the tutor with DSA problems under the key `<topic>/<slug>` (topic slugs never reuse a
 pattern's: tested). Lessons are **incident replays** (a real class of bug followed message by message, then the fix
 replayed under the same failures) or **growth stories** (one server upward, a component added only after the
-simulation measures the bottleneck). Ten lessons are built: "Why was the customer charged twice?"
+simulation measures the bottleneck). Eleven lessons are built: "Why was the customer charged twice?"
 (`idempotency/charged-twice`, an incident replay), "Is one server enough?" (`estimates/one-server`, a growth story),
 "One slow server takes everyone down" (`load-balancing/slow-server`, an incident replay), "I posted a comment and
 it vanished" (`replication/vanished-comment`, an incident replay), "Two edits, one lost" (`consistency/lost-update`,
 an incident replay), "The price changed but users see the old one" (`caching/stale-price`, an incident replay),
 "Everything fell over when the cache expired" (`caching/stampede`, an incident replay), "Retries made the outage
 worse" (`idempotency/retry-storm`, an incident replay), "One dependency hangs, everything hangs"
-(`timeouts/hanging-dependency`, an incident replay), and "The queue ate all the memory" (`queues/runaway-queue`, an
-incident replay);
+(`timeouts/hanging-dependency`, an incident replay), "The queue ate all the memory" (`queues/runaway-queue`, an
+incident replay), and "One client starves the rest" (`rate-limiting/noisy-client`, an incident replay);
 the rest of the curriculum is listed as planned (`content/catalog/system-design`).
 
 - **The simulation is the ground truth** (`src/lib/sim/`, app code: it runs in the browser and in tests), as traces are
@@ -1733,6 +1733,48 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   50/100/300 with each policy; 270 combinations, all tested at every width, each with 1–3 questions. No DSA link (a
   plain first-in, first-out buffer; Sliding Window Maximum's deque also drops by value, which would mislead). Every
   existing video was pixel-identical before and after (all 112).
+- **The rate limit model** (`rate-limit.ts`, "One client starves the rest"; built beside the others, which are
+  untouched): `clients` clients (10) send `clientRps` (8) requests a second each, on one seeded stream per client and a
+  continuous clock, so the same requests arrive whatever the limiter does (tested), to one API with `workers` (8) and
+  a first-come, first-served queue with no limit, 75–125% of `serviceMs` (40) a request: about 200 a second. Clients
+  give up after `timeoutMs` (1 s); the server finishes what it starts. From `flood.fromMs` for `flood.durationMs`
+  (5 s, 20 s), C1 (a partner's sync job stuck in a retry loop) sends `flood.factor` (20) times its rate. With `limit`,
+  each client has a token bucket (starts full, holds `burst`, refills `rps` a second), counted in whole thousandths of
+  a token so its arithmetic is exact (`refill`, `takesToken`, `retryAfterMs`); a request with less than a whole token
+  gets an immediate 429 with Retry-After, the ms until the next token, and never reaches a worker. `allAtLimit` makes
+  every client send at twice its limit (so each uses all of it), and `batch` sends a legitimate batch at one moment.
+  Followed requests (a client's first at or after a time) record the bucket on arrival, the decision, the requests
+  waiting ahead (in all, the flooder's, the client's own), and, once known, the wait and outcome. **Rule 1**
+  (fairness): from the flood's start to 5 s after it ends, every well-behaved client gets at least 90% of its requests
+  answered in time (a 429 counts as not answered). **Rule 2** (the limit holds): no client has more than burst + rps × w
+  requests admitted in any window w, checked exactly over every window in one pass (`overLimit`); without limits it's
+  checked against the proof's limits. Measured: with no limits the queue reaches 603, the worst well-behaved client gets
+  24% in time (0 of 1,147 requests in time from 15 to 20 s), and Ana's request joins 281 waiting, 201 of them C1's, and
+  is answered after her app gave up. With 16 a second and a burst of 16 (twice the normal rate; the limits 80% of
+  capacity), C1 gets 2,805 429s, no other client is limited or late, and the queue never passes 6.
+  `traces/system-design/noisy-client.ts`: two replays ("no limits", "limits"); steps interleave the flood, the followed
+  requests (arrive, start, done) and 5 s windows (each a timeout after its end, so every request in it is decided;
+  served is answers in time, hatched when a well-behaved client fell under 90%; p99 0); the topology is one row,
+  `C1–C10` → Limiter → API (two rows ran into the tables on a phone). Keys: Ana's request (first replay), C1's 429 and
+  Ana's request (limited replay), the worst window of each replay, and with limits a `burst` step (a batch of 30 from
+  C3 with no flood: 29 + 413 ordinary requests refused at a burst of 1, 14 at 16, 0 at 40: `limitBurst`) and a `sizing`
+  step (limits summing to 40/80/150% of capacity over the seeds: refusing a well-behaved client while C1 floods 8 / 0 /
+  0 of 10, admitted requests late with every client at its limit 0 / 0 / 10: `limitSizing`). The proof covers seeds
+  1–10 × 5/10/20× floods × 5/10/20 clients sharing 80 requests a second, one server: no limits 30 · 90 of 90 (small
+  floods don't fill the queue; rule 2 breaks by construction), a burst of 1 90 · 0 (well-behaved clients' own clumps
+  refused), limits 0 · 0 (`answerDisplay` "0 of 90"; `fixed` is the last replay's limit rescaled to each client count
+  at the same share of capacity). Quick checks `starved-by` ("Why does it wait so long?": the flooder's, other clients',
+  or its own requests, whichever is a strict majority of those ahead, recomputed; never asked of the flooder's own
+  request), `limit-token` ("Does it get a token?", with "No: C1's flood used them up" always wrong: buckets are per
+  client; the validator rejects a decision its bucket didn't make), and `retry-after` (the exact ms against a whole
+  token's refill and a full bucket's, asked only with at least a fifth of a token, so the answer is clear; recomputed
+  from the bucket). The tutor's description leaves out a request's wait and fate. Several servers (a shared counter
+  and its race, a later case study) and fixed and sliding windows are described with their trade-offs, not simulated.
+  "Your scenario" (`lib/sim/rate-limit-scenario.ts`, `limit-scenario-panel.tsx`; C1 followed 7 s into the flood, Ana
+  9 s): flood 5/10/20× × 5/10/20 clients × limits off or summing to 40/80/150% of capacity × a burst of 1 token, 1 s,
+  or 3 s; 90 combinations, all tested at every width; with limits each has 1–2 questions, without them only when Ana
+  waits (6 don't: the flood never fills the queue). Related lessons: the retry storm and the runaway queue. No DSA link
+  (a token bucket is a counter with a refill). Every existing video was pixel-identical before and after (all 113).
 - **Related lessons** on a lesson are `{ topicSlug, slug, reason }` (default none), shown under "Related lessons" with
   the reason, one sentence from the learner's point of view; only where the connection is real (some lessons link
   none, and links needn't go both ways). A test checks every one resolves to a built lesson, none links itself, and
@@ -1743,7 +1785,13 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
 - **Limits** (said on the site): latencies are illustrative, not measurements; small runs, not traffic at scale; races
   come from scheduling, not threads; no clock skew; the proof is bounded (one scenario's timings, at most two lost
   messages, no crashes).
-- Tests: `tests/system-design-queues.test.ts` (determinism, the same uploads whatever the queue does, the labeled
+- Tests: `tests/system-design-rate-limiting.test.ts` (determinism, the same requests whatever the limiter does, the
+  labeled rates, the starved and fair runs, the bucket's arithmetic and Retry-After, rule 2's exact window check, a
+  batch at three bursts, the followed requests, both rules over the stated range for three setups, key steps, the
+  measured windows, burst and sizing tables, storyboard and fit at every width, the range, conditions, costs, and what
+  isn't simulated on screen, related lessons, the three quick checks with recomputation mutations, words on screen,
+  tutor grounding without a request's fate, validator mutations, all 90 scenarios, and pins on every existing
+  storyboard file, resolved storyboard, and the ten earlier lessons' traces), `tests/system-design-queues.test.ts` (determinism, the same uploads whatever the queue does, the labeled
   rates, the growing queue and the crash, Little's law on Ana's wait, each policy's cost and bound, drop-oldest
   removing the oldest, the followed uploads, both rules over the stated range for all four setups, key steps, the
   measured windows, policies, and sizing, storyboard and fit at every width, the range, policy fits, the retry storm
@@ -1920,7 +1968,7 @@ The UI shows a badge: "Real-world problem" (problem-native) or "Explained with a
    the catalog and storyboards behind the repository into the database, and let users paste their own question.
    Email + password in production once a Resend sending domain is verified.
 4. **Practice mode.** See "Practice mode (planned)" above.
-5. **System design.** The engine and ten lessons are built (see "System design"). Next: the planned lessons, each
+5. **System design.** The engine and eleven lessons are built (see "System design"). Next: the planned lessons, each
    adding its components to the engine (load balancer, cache, replicas, queue, rate limiter) with its own model and
    proof, and growth stories, whose validator checks a component is added only after a step measures its bottleneck.
 6. **Rate limiting.** Auth and progress are limited (Postgres counters, `lib/auth/rate-limit.ts`); reuse them for

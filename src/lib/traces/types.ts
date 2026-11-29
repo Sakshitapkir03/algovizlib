@@ -605,6 +605,66 @@ export type TraceSim = {
     }[];
     fixed: number;
   };
+  /**
+   * A rate-limited API's followed request: its client, whether that client is flooding, the per-client limit (none:
+   * no limits), the client's bucket on arrival (thousandths of a token, after refill), the decision and a 429's
+   * Retry-After, the requests waiting ahead (in all, the flooding client's, its own client's), the workers; and, filled
+   * in once known, its wait for a worker and what became of it (left out of the tutor's description).
+   */
+  limitRequest?: {
+    request: string;
+    person: string;
+    client: string;
+    floodClient: string;
+    flooding: boolean;
+    limit: { rps: number; burst: number } | null;
+    tokensMilli?: number;
+    decision: "admitted" | "limited";
+    retryAfterMs?: number;
+    ahead: number;
+    aheadFlood: number;
+    aheadOwn: number;
+    workers: number;
+    busy: number;
+    waitedMs?: number;
+    outcome?: "in-time" | "late" | "limited";
+  };
+  /** A legitimate batch from one client at several burst allowances: the batch's requests limited, and the others'. */
+  limitBurst?: {
+    client: string;
+    size: number;
+    rps: number;
+    cases: { burst: number; batchLimited: number; otherLimited: number }[];
+  };
+  /**
+   * Per-client limits summing to a share of capacity: runs over the seeds breaking rule 1 while one client floods,
+   * and while every client sends at its limit.
+   */
+  limitSizing?: {
+    runs: number;
+    capacity: number;
+    clients: number;
+    cases: { share: number; rps: number; flood: number; allAtLimit: number }[];
+  };
+  /**
+   * A rate limiter's two rules over a stated range (seeds × flood sizes × client counts, the same total normal
+   * traffic) for each setup: runs where a well-behaved client got under 90% answered in time (rule 1), and runs where
+   * a client's admitted requests exceeded the limit (rule 2, against the proof's limit).
+   */
+  limitProof?: {
+    runs: number;
+    seeds: [number, number];
+    factors: number[];
+    clients: number[];
+    totalRps: number;
+    capacity: number;
+    share: number;
+    workers: number;
+    serviceMs: number;
+    timeoutMs: number;
+    setups: { name: string; limited: boolean; rule1: number; rule2: number }[];
+    fixed: number;
+  };
   ruleProof?: {
     runs: number;
     seeds: [number, number];
