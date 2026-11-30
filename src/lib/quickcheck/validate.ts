@@ -4,9 +4,12 @@ import type { Trace, TraceStep } from "@/lib/traces/types";
 import { breakerState, callReachesX } from "@/lib/sim/dependency";
 import { onFull } from "@/lib/sim/queues";
 import { retryAfterMs, takesToken } from "@/lib/sim/rate-limit";
+import { cacheHits, keyHash } from "@/lib/sim/sharding";
 
 import {
   BREAKER_OPTIONS,
+  cacheOrShardOptions,
+  shardOptions,
   majorityAhead,
   retryAfterOptions,
   starveOptions,
@@ -471,6 +474,39 @@ function truth(
       if (q.dropped !== q.oldest) throw new Error("the job dropped wasn't the oldest queued");
       const named = Object.entries(dropOptions(q.oldest, q.job)).find(([, words]) => words === option)?.[0];
       return named === undefined ? undefined : named === "oldest";
+    }
+    case "shard-of": {
+      const r = step.sim?.shardRead;
+      if (!r || r.hot) return undefined;
+      // A key lives on hash(key) mod shards; the hash is recomputed from the key.
+      if (keyHash(r.key) !== r.hash) throw new Error("the key's hash isn't what hashing it gives");
+      if (r.home !== r.hash % r.shards || (r.shard !== undefined && r.shard !== r.home))
+        throw new Error("the read went to a shard other than hash mod shards");
+      const at = shardOptions(r.home, r.shards).indexOf(option);
+      return at === -1 ? undefined : option === `Shard ${r.hash % r.shards}`;
+    }
+    case "hot-shard": {
+      const load = step.sim?.shardLoad;
+      if (!load?.hot) return undefined;
+      const saturated = load.shards.filter((x) => x.saturated);
+      if (saturated.length !== 1) throw new Error("not exactly one shard saturated");
+      if (keyHash(load.hot.key) !== load.hot.hash)
+        throw new Error("the hot key's hash isn't what hashing it gives");
+      const named = load.shards.findIndex((x, i) => option === `Shard ${i}` && x.id.endsWith(`-${i}`));
+      return named === -1 ? undefined : load.shards[named].saturated;
+    }
+    case "cache-or-shard": {
+      const r = step.sim?.shardRead;
+      if (!r?.cache || r.cache.expiresAt === undefined || r.cache.storedAt === undefined) return undefined;
+      // An entry serves reads until it expires.
+      const hit = cacheHits({ storedAt: r.cache.storedAt, expiresAt: r.cache.expiresAt }, step.sim!.t);
+      if (r.cache.expiresAt !== r.cache.storedAt + r.cache.ttlMs)
+        throw new Error("the entry doesn't last its TTL");
+      if (hit !== r.cache.hit) throw new Error("the read didn't do what the cache entry decides");
+      const named = Object.entries(cacheOrShardOptions((r.home + r.copy) % r.shards)).find(
+        ([, w]) => w === option,
+      )?.[0];
+      return named === undefined ? undefined : (named === "hit") === hit;
     }
     case "starved-by": {
       const q = step.sim?.limitRequest;

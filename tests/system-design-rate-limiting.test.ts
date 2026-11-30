@@ -423,7 +423,8 @@ describe("existing lessons and videos are unchanged", () => {
       }
     };
     walk("src/content/storyboards/generated");
-    const existing = files.filter((f) => !f.includes(`rate-limiting${path.sep}noisy-client`)).sort();
+    const later = [`rate-limiting${path.sep}noisy-client`, `sharding${path.sep}hot-key`];
+    const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
     for (const f of existing) h.update(f).update(readFileSync(f));
     expect([existing.length, h.digest("hex").slice(0, 16)]).toEqual([112, "f66ee484fc2b2e12"]);
@@ -433,7 +434,7 @@ describe("existing lessons and videos are unchanged", () => {
     const h = createHash("sha256");
     const ids = storyboards
       .map((s) => s.id)
-      .filter((id) => id !== "rate-limiting-noisy-client")
+      .filter((id) => !["rate-limiting-noisy-client", "sharding-hot-key"].includes(id))
       .sort();
     for (const id of ids) h.update(id).update(JSON.stringify(storyboards.find((s) => s.id === id)));
     expect([ids.length, h.digest("hex").slice(0, 16)]).toEqual([113, "2d2c84d103229578"]);

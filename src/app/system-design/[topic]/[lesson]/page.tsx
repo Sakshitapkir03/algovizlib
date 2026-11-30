@@ -178,6 +178,19 @@ async function LessonContent({ params }: { params: PageProps<"/system-design/[to
                 {summary.stampedeProof.fixed === 0 ? "✓" : "✕"} (needs one app node or coordinated
                 single-flight, a fetch that succeeds, and jittered TTLs)
               </p>
+            ) : summary?.shardProof ? (
+              <p className="font-mono text-xs">
+                Over seeds {summary.shardProof.seeds[0]}–{summary.shardProof.seeds[1]} ×{" "}
+                {summary.shardProof.shards.join(", ")} shards × hot-key shares of{" "}
+                {summary.shardProof.shares.map((x) => `${Math.round(x * 100)}%`).join(", ")}: rule 1 · rule 2
+                broken in{" "}
+                {summary.shardProof.setups
+                  .map((x) => `${x.rule1} · ${x.rule2} of ${summary.shardProof!.runs} (${x.name})`)
+                  .join(", ")}{" "}
+                {summary.shardProof.fixed === 0 ? "✓" : "✕"} (traffic at{" "}
+                {Math.round(summary.shardProof.load * 100)}% of capacity; each shard about{" "}
+                {summary.shardProof.perShard} reads a second)
+              </p>
             ) : summary?.limitProof ? (
               <p className="font-mono text-xs">
                 Over seeds {summary.limitProof.seeds[0]}–{summary.limitProof.seeds[1]} × floods of{" "}

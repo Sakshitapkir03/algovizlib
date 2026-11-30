@@ -254,6 +254,7 @@ describe("the lesson", () => {
       "hanging-dependency": "slow-server",
       "runaway-queue": "retry-storm",
       "noisy-client": "retry-storm runaway-queue",
+      "hot-key": "one-server stale-price stampede",
     });
   });
 
@@ -428,7 +429,7 @@ describe("existing lessons and videos are unchanged", () => {
       }
     };
     walk("src/content/storyboards/generated");
-    const later = [`queues${path.sep}runaway-queue`, `rate-limiting${path.sep}noisy-client`];
+    const later = [`queues${path.sep}runaway-queue`, `rate-limiting${path.sep}noisy-client`, `sharding${path.sep}hot-key`];
     const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
     for (const f of existing) h.update(f).update(readFileSync(f));
@@ -439,7 +440,7 @@ describe("existing lessons and videos are unchanged", () => {
     const h = createHash("sha256");
     const ids = storyboards
       .map((s) => s.id)
-      .filter((id) => !["queues-runaway-queue", "rate-limiting-noisy-client"].includes(id))
+      .filter((id) => !["queues-runaway-queue", "rate-limiting-noisy-client", "sharding-hot-key"].includes(id))
       .sort();
     for (const id of ids) h.update(id).update(JSON.stringify(storyboards.find((s) => s.id === id)));
     expect([ids.length, h.digest("hex").slice(0, 16)]).toEqual([112, "89c7563911592db1"]);

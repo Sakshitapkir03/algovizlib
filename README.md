@@ -5,7 +5,7 @@ sliding window, dynamic programming, graphs, and the rest), and every problem ha
 through a concrete example, not line by line through code. Each video is generated from the algorithm's own trace, so
 every pointer, comparison, and table cell on screen is what the real algorithm does on that input, checked by a
 validator before it ships. A system design section replays real classes of production incidents in a deterministic
-simulation (11 lessons live, more coming). Learners can pause on quick checks, step through their own input, ask an AI
+simulation (12 lessons live, more coming). Learners can pause on quick checks, step through their own input, ask an AI
 tutor about the step on screen, track progress, and get a review queue of what to revisit.
 
 **Live: [algovizlib.vercel.app](https://algovizlib.vercel.app)**
@@ -22,7 +22,7 @@ tutor about the step on screen, track progress, and get a review queue of what t
   street of houses) or through one analogy for abstract problems (a price-sorted shelf for two pointers). There are 47
   visual primitives, including bars, linked lists, trees, grids, heaps, DP tables, tries, union-find forests, and
   timelines.
-- **System design: 11 lessons live, more coming.** Each lesson replays a real class of incident request by request in
+- **System design: 12 lessons live, more coming.** Each lesson replays a real class of incident request by request in
   a deterministic, seeded simulation, then replays the fix under the same failures, and checks precise rules over a
   stated range of seeds and settings (or over every interleaving or lost message). Every number on screen comes from
   the simulation, and each fix's honest limits and costs are measured too:
@@ -37,14 +37,15 @@ tutor about the step on screen, track progress, and get a review queue of what t
   - "One dependency hangs, everything hangs" (timeouts and circuit breakers)
   - "The queue ate all the memory" (bounded queues, Little's law, reject / block / drop-oldest)
   - "One client starves the rest" (per-client token buckets, 429 with Retry-After, limits against capacity)
+  - "One celebrity melts a shard" (a growth story: shard by hashing keys, then a hot key, a cache, or copies)
 
   Each lesson has "Your scenario": learners change the failures, traffic, and safeguards and replay their own
   simulation, checked like the original.
 
 - **A curated catalog.** 20 patterns in four groups, 4–8 problems each with easy, medium, and hard. Statements are
   original, examples are machine-checked, hints are progressive, and the approach stays hidden behind a toggle.
-- **Quick checks.** 89 of the 103 DSA videos and all 11 system design lessons pause before a few key steps and ask what
-  happens next (220 and 32 questions). Questions come from the trace or the simulation, and a validator recomputes
+- **Quick checks.** 89 of the 103 DSA videos and all 12 system design lessons pause before a few key steps and ask what
+  happens next (220 and 35 questions). Questions come from the trace or the simulation, and a validator recomputes
   every answer, so the right answer is always what the algorithm or the system actually did.
 - **An AI tutor ("Ask about this step").** Beside the video, a learner can ask about the moment on screen. The answer is
   grounded in that step's trace or simulation state (the server builds the context; the browser sends only the
@@ -85,7 +86,7 @@ ElevenLabs and ffmpeg (offline narration) · Vercel AI SDK (offline generation, 
 
 ## Testing
 
-`pnpm test` runs **2,828 tests in 54 files** in one to two minutes, with no network access. Among them:
+`pnpm test` runs **2,865 tests in 55 files** in one to two minutes, with no network access. Among them:
 
 - **321 catalog examples** are checked against 103 independent reference solutions (test-only code), using each
   problem's judge.

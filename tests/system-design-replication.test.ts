@@ -415,6 +415,7 @@ describe("existing lessons and videos are unchanged", () => {
       `timeouts${path.sep}hanging-dependency`,
       `queues${path.sep}runaway-queue`,
       `rate-limiting${path.sep}noisy-client`,
+      `sharding${path.sep}hot-key`,
     ];
     const existing = files.filter((f) => !later.some((l) => f.includes(l))).sort();
     const h = createHash("sha256");
@@ -437,6 +438,7 @@ describe("existing lessons and videos are unchanged", () => {
             "timeouts-hanging-dependency",
             "queues-runaway-queue",
             "rate-limiting-noisy-client",
+            "sharding-hot-key",
           ].includes(id),
       )
       .sort();

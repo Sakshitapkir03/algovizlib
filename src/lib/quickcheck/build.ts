@@ -7,6 +7,8 @@ import { breakerState, callReachesX } from "@/lib/sim/dependency";
 
 import {
   BREAKER_OPTIONS,
+  cacheOrShardOptions,
+  shardOptions,
   majorityAhead,
   retryAfterOptions,
   starveOptions,
@@ -165,7 +167,54 @@ const pointersIn = (elements: readonly Element[]) =>
 const shownVersions = (step: TraceStep) =>
   (step.sim?.tables ?? []).flatMap((t) => t.rows.map((r) => r.cells[0])).filter((c) => /^v\d+$/.test(c));
 
+const seconds = (ms: number) => `${ms % 1000 === 0 ? ms / 1000 : (ms / 1000).toFixed(1)} s`;
+
 const KINDS: ((ctx: Ctx) => Made | undefined)[] = [
+  // A hot key. An ordinary read asks which shard its key is on; a read through the cache asks hit or miss (only when
+  // there's an entry to judge); a measured window with one shard saturated by the hot key asks which shard.
+  ({ step, scene }) => {
+    const r = step.sim?.shardRead;
+    const showsRead = scene.elements.some((x) => x.type === "data-table" && x.show.includes("read"));
+    if (r && showsRead) {
+      if (r.cache && r.cache.expiresAt !== undefined) {
+        const options = cacheOrShardOptions((r.home + r.copy) % r.shards);
+        return made(
+          `${r.person} reads ${r.key} at ${seconds(step.sim!.t)}. Its cache entry lasts until ${seconds(r.cache.expiresAt)}. Hit or miss?`,
+          Object.values(options),
+          r.cache.hit ? options.hit : options.miss,
+          { kind: "cache-or-shard" },
+        );
+      }
+      if (r.hot || r.shards < 2) return undefined;
+      return made(
+        `${r.person}'s profile ${r.key} hashes to ${r.hash}. Which of the ${r.shards} shards is it on?`,
+        shardOptions(r.home, r.shards),
+        `Shard ${r.home}`,
+        { kind: "shard-of" },
+      );
+    }
+    const load = step.sim?.shardLoad;
+    if (
+      !load?.hot ||
+      load.shards.length < 2 ||
+      !scene.elements.some(
+        (x) =>
+          (x.type === "data-table" && x.show.includes("shards")) ||
+          (x.type === "metrics" && x.show.includes("busiest")),
+      )
+    )
+      return undefined;
+    const saturated = load.shards.filter((x) => x.saturated);
+    if (saturated.length !== 1) return undefined;
+    const home = load.hot.hash % load.shards.length;
+    if (saturated[0].id !== `shard-${home}`) return undefined;
+    return made(
+      `${Math.round(load.hot.share * 100)}% of reads are for ${load.hot.key}, whose hash is ${load.hot.hash}. Which of the ${load.shards.length} shards saturates?`,
+      shardOptions(home, load.shards.length),
+      `Shard ${home}`,
+      { kind: "hot-shard" },
+    );
+  },
   // A noisy client. A rate-limited request asks the 429's Retry-After when the bucket's numbers settle it clearly, else
   // whether it gets a token; with no limits, a waiting request asks whose requests fill the queue ahead of it.
   ({ step, scene }) => {
@@ -544,6 +593,8 @@ const KINDS: ((ctx: Ctx) => Made | undefined)[] = [
     if (!scene.elements.some((e) => e.type === "load-chart")) return undefined;
     const now = load.windows[load.current];
     const before = load.windows[load.current - 1];
+    // A sharded window asks which shard instead (a hot key's lesson); none of the earlier lessons has one.
+    if (step.sim?.shardLoad) return undefined;
     // Only when the traffic changed (a growth story's ramp), not between windows of a fault at one rate.
     if (before.group !== now.group || before.p99 <= 0 || before.offered === now.offered) return undefined;
     const ratio = now.p99 / before.p99;

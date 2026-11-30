@@ -1376,7 +1376,7 @@ lessons, built and planned; a built lesson lives at `/system-design/<topic>/<slu
 quick checks, reviews, and the tutor with DSA problems under the key `<topic>/<slug>` (topic slugs never reuse a
 pattern's: tested). Lessons are **incident replays** (a real class of bug followed message by message, then the fix
 replayed under the same failures) or **growth stories** (one server upward, a component added only after the
-simulation measures the bottleneck). Eleven lessons are built: "Why was the customer charged twice?"
+simulation measures the bottleneck). Twelve lessons are built: "Why was the customer charged twice?"
 (`idempotency/charged-twice`, an incident replay), "Is one server enough?" (`estimates/one-server`, a growth story),
 "One slow server takes everyone down" (`load-balancing/slow-server`, an incident replay), "I posted a comment and
 it vanished" (`replication/vanished-comment`, an incident replay), "Two edits, one lost" (`consistency/lost-update`,
@@ -1384,7 +1384,8 @@ an incident replay), "The price changed but users see the old one" (`caching/sta
 "Everything fell over when the cache expired" (`caching/stampede`, an incident replay), "Retries made the outage
 worse" (`idempotency/retry-storm`, an incident replay), "One dependency hangs, everything hangs"
 (`timeouts/hanging-dependency`, an incident replay), "The queue ate all the memory" (`queues/runaway-queue`, an
-incident replay), and "One client starves the rest" (`rate-limiting/noisy-client`, an incident replay);
+incident replay), "One client starves the rest" (`rate-limiting/noisy-client`, an incident replay), and "One
+celebrity melts a shard" (`sharding/hot-key`, a growth story with an incident inside it);
 the rest of the curriculum is listed as planned (`content/catalog/system-design`).
 
 - **The simulation is the ground truth** (`src/lib/sim/`, app code: it runs in the browser and in tests), as traces are
@@ -1443,7 +1444,10 @@ the rest of the curriculum is listed as planned (`content/catalog/system-design`
   `trace.system` is the grown system, `trace.systemStart` the starting one, and components a later replay adds carry
   `addedAfter` (the component the first replay measured saturated). **Growth rule** (validator): a scene may show a
   component with `addedAfter: X` only after an earlier bound scene's step measured X saturated (the same scene doesn't
-  count). An unbound system-diagram shows the start, or the grown system with `stage: "grown"`; a bound one the step's
+  count). Two optional extensions (the hot-key lesson; earlier lessons set neither, so they're unchanged): a node's
+  `notSaturated` list asks for a scene that measured X saturated while none of those were (one shard alone), and a
+  step's `sim.grownAfter` gates (`{ saturated, notSaturated }[]`) make every scene bound to a grown replay's steps wait
+  for that measurement, which covers a growth with no new component (the hot key's copies). An unbound system-diagram shows the start, or the grown system with `stage: "grown"`; a bound one the step's
   own components. Key steps: the peak estimate, the first window, each replay's first saturation, the estimated peak on
   the grown system, and the summary (the measured limits; `answerDisplay` "51 → 101 req/s").
 - **`load-chart`** (canvas, `video/system-layout.ts`): a column per window grouped by replay, offered load as a dashed
@@ -1733,6 +1737,40 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
   50/100/300 with each policy; 270 combinations, all tested at every width, each with 1–3 questions. No DSA link (a
   plain first-in, first-out buffer; Sliding Window Maximum's deque also drops by value, which would mislead). Every
   existing video was pixel-identical before and after (all 112).
+- **The sharding model** (`sharding.ts`, "One celebrity melts a shard"; built beside the others, which are untouched,
+  reusing capacity's `percentile` and saturation threshold): profile reads at a stepped rate (one measured window per
+  step, 10 s) go to one database (`shards: 1`) or to 2, 4, or 8 shards, each with `workers` (4) at 75–125% of
+  `serviceMs` (20): about 200 reads a second each. A read is answered in time within `timeoutMs` (500). Keys are
+  10,000 ordinary profiles (`@u1`…) and one hot key, `@nova`, taking `hot.share` of reads; a key lives on
+  `keyHash(key) mod shards`, where `keyHash` is FNV-1a reduced to 0–999 (`@nova` is 397: shard 1 of 4), a number a
+  learner can reduce by hand (shard counts divide 1,000, so placement stays even). `copies` splits the hot key across
+  consecutive shards (copy i on (home + i) mod N; a read picks one, every edit writes each); `cache` is cache-aside with
+  a TTL, never itself the bottleneck, and isn't told about edits. The hot key is edited every 2 s (acknowledged once
+  every copy has it). Measured: the database saturates at 200 reads a second (p99 197 ms); 4 shards spread evenly
+  (51/50/50/49% at 400) and saturate together at 800. With 25% of 480 reads a second for `@nova`, shard 1 is 100%
+  busy while the others are 43–46%; Ben's read of `@nova` joins 129 waiting and is too late, and Cara's ordinary
+  `@u4584` (hash 717, also shard 1) joins 215 and is too late; 74% of ordinary reads are answered in time in the second
+  window. The cache: shard 1 at the others' load, but 77% of hits stale (up to 5 s) and 3 expiries sending 11 reads to
+  the shard before the refill; 4 copies: 59–64% busy, 4 shard writes per edit (up to 49 ms to reach every copy, 6 reads
+  of an old copy); 2 copies leave shard 1 at 80%. **Rules** (traffic at 60% of total capacity): 1, no shard more than
+  85% busy in any window; 2, at least 90% of ordinary reads answered in time in every window.
+  `traces/system-design/hot-key.ts`: five replays ("1 database", "4 shards", "celebrity", "cache", "4 copies"); the
+  start topology is App → Database, the grown one App → Cache → `N shards` (one node, so 8 shards still fit a phone;
+  per-shard load is in the metrics, busiest and the others' range). The shards node is `addedAfter: "db"`, the cache
+  `addedAfter: "shard-1"` with `notSaturated` the other shards, and every step of a grown replay carries its gates; a
+  lone replay ("Your scenario") has none. Keys: each ramp's first saturation, Ben's read, the hot window, Cara's read,
+  Ana's read through the cache, the copies replay's first window, a `fixes` step (every fix on the celebrity's
+  traffic, the busiest shard, and both costs: `shardFixes`), and the proof: seeds 1–10 × 2/4/8 shards × 10/25/40% hot
+  at 60% load, no fix 54 · 43 of 90, cache 0 · 0, one copy per shard 0 · 0 (`answerDisplay` "0 of 90"). Quick checks
+  `shard-of` ("Which of the 4 shards is it on?", recomputed by hashing the key), `hot-shard` ("Which shard saturates?",
+  exactly one saturated, from the window), and `cache-or-shard` (from the entry's expiry; the validator rejects a read
+  that disobeyed it or an entry not lasting its TTL); a sharded window doesn't ask `p99-trend`. The tutor's description
+  leaves out a read's wait and outcome. Consistent hashing (plain mod moves about four in five keys from 4 shards to 5,
+  tested) and resharding are described, not simulated. "Your scenario" (`lib/sim/shard-scenario.ts`,
+  `shard-scenario-panel.tsx`): 2/4/8 shards × 0/10/25/40% hot × cache off/on × 1/2/4/8 copies (at most the shards); 72
+  combinations, all tested at every width, each with 1–3 questions. Related: Arrays & Hashing (picking a shard is
+  picking a hash map's bucket), "Is one server enough?", and the two caching lessons. Every existing video was
+  pixel-identical before and after (all 114).
 - **The rate limit model** (`rate-limit.ts`, "One client starves the rest"; built beside the others, which are
   untouched): `clients` clients (10) send `clientRps` (8) requests a second each, on one seeded stream per client and a
   continuous clock, so the same requests arrive whatever the limiter does (tested), to one API with `workers` (8) and
@@ -1785,7 +1823,13 @@ warm)`: every interleaving of the writer (write, invalidate) and one or two read
 - **Limits** (said on the site): latencies are illustrative, not measurements; small runs, not traffic at scale; races
   come from scheduling, not threads; no clock skew; the proof is bounded (one scenario's timings, at most two lost
   messages, no crashes).
-- Tests: `tests/system-design-rate-limiting.test.ts` (determinism, the same requests whatever the limiter does, the
+- Tests: `tests/system-design-sharding.test.ts` (determinism, the same reads whatever the fix, hash placement and its
+  spread, the moved keys under plain mod, the database's and the shards' limits, the hot shard, each fix and its cost,
+  the followed reads, the growth rule's marks and both new gates with mutations, both rules over the stated range,
+  key steps, measured tables, storyboard and fit at every width, the range, conditions, costs, and what isn't simulated
+  on screen, the DSA link and related lessons, the three quick checks with recomputation mutations, words on screen,
+  tutor grounding without a read's fate, all 72 scenarios, and pins on every existing storyboard file, resolved
+  storyboard, and the eleven earlier lessons' traces), `tests/system-design-rate-limiting.test.ts` (determinism, the same requests whatever the limiter does, the
   labeled rates, the starved and fair runs, the bucket's arithmetic and Retry-After, rule 2's exact window check, a
   batch at three bursts, the followed requests, both rules over the stated range for three setups, key steps, the
   measured windows, burst and sizing tables, storyboard and fit at every width, the range, conditions, costs, and what
@@ -1968,7 +2012,7 @@ The UI shows a badge: "Real-world problem" (problem-native) or "Explained with a
    the catalog and storyboards behind the repository into the database, and let users paste their own question.
    Email + password in production once a Resend sending domain is verified.
 4. **Practice mode.** See "Practice mode (planned)" above.
-5. **System design.** The engine and eleven lessons are built (see "System design"). Next: the planned lessons, each
+5. **System design.** The engine and twelve lessons are built (see "System design"). Next: the planned lessons, each
    adding its components to the engine (load balancer, cache, replicas, queue, rate limiter) with its own model and
    proof, and growth stories, whose validator checks a component is added only after a step measures its bottleneck.
 6. **Rate limiting.** Auth and progress are limited (Postgres counters, `lib/auth/rate-limit.ts`); reuse them for

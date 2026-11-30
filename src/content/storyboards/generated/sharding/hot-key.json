@@ -1,0 +1,374 @@
+{
+  "id": "sharding-hot-key",
+  "title": "One celebrity melts a shard",
+  "concept": "Sharding",
+  "category": "system-design",
+  "summary": "Measure first: one database saturates, so the data is split across four shards by hashing each key, and the measured limit grows about four times. Then one viral profile's reads all hash to one shard, which saturates while the others idle; caching the hot key or splitting it into copies spreads it again, each with a measured cost.",
+  "exampleSource": "problem-native",
+  "tags": [
+    "sharding",
+    "hot keys",
+    "hashing",
+    "caching"
+  ],
+  "takeaway": {
+    "pattern": "Shard by hashing the key, then spread the hot key",
+    "summary": "Split data only after measuring the single database saturate; hash each key mod the shard count to spread keys evenly; when one key's traffic outgrows its shard, cache it or split it into copies, and pay for it in stale reads or extra writes.",
+    "timeComplexity": "One hash and one mod per read to find its shard",
+    "spaceComplexity": "Copies of the hot key cost one entry per copy",
+    "whenToUse": [
+      "When one database saturates and the data splits cleanly by key",
+      "When a few keys get far more traffic than the rest"
+    ]
+  },
+  "trace": {
+    "problem": "sharding/hot-key",
+    "args": [
+      [
+        {
+          "label": "1 database",
+          "seed": 1,
+          "shards": 1,
+          "steps": [
+            100,
+            150,
+            200,
+            250
+          ]
+        },
+        {
+          "label": "4 shards",
+          "seed": 1,
+          "shards": 4,
+          "steps": [
+            400,
+            600,
+            800,
+            900
+          ]
+        },
+        {
+          "label": "celebrity",
+          "seed": 1,
+          "shards": 4,
+          "steps": [
+            480,
+            480
+          ],
+          "hot": {
+            "share": 0.25
+          },
+          "follow": [
+            {
+              "name": "Ben",
+              "atMs": 8000,
+              "kind": "hot"
+            },
+            {
+              "name": "Cara",
+              "atMs": 12000,
+              "kind": "neighbor"
+            }
+          ]
+        },
+        {
+          "label": "cache",
+          "seed": 1,
+          "shards": 4,
+          "steps": [
+            480,
+            480
+          ],
+          "hot": {
+            "share": 0.25
+          },
+          "cache": {
+            "ttlMs": 5000
+          },
+          "follow": [
+            {
+              "name": "Ana",
+              "atMs": 12000,
+              "kind": "hot"
+            }
+          ]
+        },
+        {
+          "label": "4 copies",
+          "seed": 1,
+          "shards": 4,
+          "steps": [
+            480,
+            480
+          ],
+          "hot": {
+            "share": 0.25
+          },
+          "copies": 4
+        }
+      ],
+      {
+        "seeds": [
+          1,
+          10
+        ],
+        "shards": [
+          2,
+          4,
+          8
+        ],
+        "shares": [
+          0.1,
+          0.25,
+          0.4
+        ],
+        "load": 0.6
+      }
+    ]
+  },
+  "generation": {
+    "promptVersion": "system-design-growth-v1",
+    "provider": "claude-code",
+    "model": "claude-opus-5-5",
+    "generatedAt": "2026-11-30T00:15:30.040Z",
+    "repairAttempts": 0
+  },
+  "scenes": [
+    {
+      "id": "report",
+      "narration": "A social app keeps every profile in one database, and each page reads one. The database has 4 workers, each taking about 20 milliseconds a read, so it can finish about 200 reads a second. A page gives up on a read after half a second. As the app grows, profile reads slow down. Before changing anything, measure. Service times are illustrative.",
+      "caption": "A social app's profile reads all go to one database",
+      "durationInFrames": 780,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        }
+      ]
+    },
+    {
+      "id": "database",
+      "narration": "Traffic ramps from 100 to 250 reads a second. At 200 a second the database is 99 percent busy and its queue keeps growing: it's saturated, and p99 has climbed to 197 milliseconds. The database is the bottleneck, so the database is the part to grow.",
+      "caption": "200 reads a second: the database is 99% busy and its queue grows",
+      "durationInFrames": 588,
+      "traceStep": 2,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "reads / s"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "served",
+            "p99"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shards",
+      "narration": "Only then, split the data across 4 shards. Each profile lives on one shard: hash its key to a number from 0 to 999, and take it mod 4. Keys spread evenly, so the load does too: at 800 reads a second all four shards are 97 to 100 percent busy together, about four times the single database. One catch with plain mod 4: adding a fifth shard would move about four in five keys. Consistent hashing places keys and shards on a ring, so adding a shard moves only about one in N, and resharding moves data while still serving it. Neither is simulated here.",
+      "caption": "Split across 4 shards by hash mod 4: even load, and about 800 a second",
+      "durationInFrames": 1308,
+      "traceStep": 6,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "reads / s"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "busiest",
+            "others"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ben",
+      "narration": "Now a celebrity's profile, @nova, goes viral: a quarter of 480 reads a second are for it. That's only 60 percent of what four shards can do. But hash of @nova is 397, and 397 mod 4 is 1, so every read of @nova goes to shard 1. At 8 seconds, Ben's read for @nova joins 129 reads already waiting there.",
+      "caption": "@nova goes viral: Ben's read joins 129 reads waiting on shard 1",
+      "durationInFrames": 768,
+      "traceStep": 8,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "read",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "read"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hot",
+      "narration": "Ben's read waited 640 milliseconds, past the half second his page waits. In the first ten seconds, shard 1 gets about 210 reads a second, more than the 200 it can finish, so it's 100 percent busy and its queue grows without end. The other three shards are only 43 to 46 percent busy. Sharding spread the keys, not the traffic.",
+      "caption": "With 25% of reads on @nova, shard 1 of 4 is at 100%; the rest are 43–46%",
+      "durationInFrames": 768,
+      "traceStep": 11,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "reads / s",
+          "labelUnit": "s"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "busiest",
+            "others"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cara",
+      "narration": "It isn't only @nova's readers. Cara's profile, @u4584, is ordinary, but its hash is 717, and 717 mod 4 is also 1. At 12 seconds her read joins 215 reads waiting on shard 1, most of them for @nova. It waits over a second and times out. By the second ten seconds, only 74 percent of ordinary reads are answered in time.",
+      "caption": "Cara's ordinary profile also hashes to shard 1: 215 reads ahead of it",
+      "durationInFrames": 780,
+      "traceStep": 12,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "read",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "read"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ana",
+      "narration": "The fixes spread the hot key itself. First, a cache in front of the shards, with entries kept for 5 seconds. At 12 seconds Ana reads @nova. Its cache entry was stored at 10.1 seconds and lasts until 15.1, so the cache answers, and shard 1 does no work at all.",
+      "caption": "Fix one, a cache in front: at 12 s, Ana's read of @nova is a cache hit",
+      "durationInFrames": 648,
+      "traceStep": 17,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "read",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "read"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "copies",
+      "narration": "Second fix: split @nova into 4 copies, one on each shard, and have each read pick one at random. The same traffic now spreads: the shards are 59 to 64 percent busy, every ordinary read is answered in time, and p99 drops to 43 milliseconds.",
+      "caption": "Fix two, @nova in 4 copies: the busiest shard is only 64% busy",
+      "durationInFrames": 576,
+      "traceStep": 19,
+      "elements": [
+        {
+          "id": "chart",
+          "enterAt": 0,
+          "type": "load-chart",
+          "label": "reads / s",
+          "labelUnit": "s"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "busiest",
+            "others"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fixes",
+      "narration": "Each fix has a cost. The cache isn't told when @nova edits the profile, so 77 percent of its hits returned a profile older than one already saved, up to 5 seconds old; and each time the entry expired, a few reads went to shard 1 before the refill landed. Copies pay on writes: every edit becomes 4 shard writes, and for a moment some copies are newer than others. Two copies aren't enough here: shard 1 stays 80 percent busy.",
+      "caption": "Each fix has a cost: stale cached profiles, or 4 writes for every edit",
+      "durationInFrames": 1008,
+      "traceStep": 21,
+      "elements": [
+        {
+          "id": "fixes",
+          "enterAt": 0,
+          "type": "data-table",
+          "show": [
+            "fixes"
+          ]
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "stale",
+            "writes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "proof",
+      "narration": "Checked over seeds 1 to 10, 2, 4, and 8 shards, and 10, 25, and 40 percent of reads for one hot key, with traffic at 60 percent of total capacity. With no fix, a shard went past 85 percent busy in 54 of 90 runs, and ordinary reads fell under 90 percent in time in 43. With the cache, or with one copy per shard, neither rule broke in any run. Each shard finishes about 200 reads a second, and the cache is never itself the bottleneck.",
+      "caption": "Seeds 1–10 × 2/4/8 shards × 10/25/40% hot, at 60% load: fixes 0 of 90",
+      "durationInFrames": 1093,
+      "traceStep": 22,
+      "elements": [
+        {
+          "id": "system",
+          "enterAt": 0,
+          "type": "system-diagram"
+        },
+        {
+          "id": "metrics",
+          "enterAt": 0,
+          "type": "metrics",
+          "show": [
+            "no-fix",
+            "cache",
+            "copies"
+          ]
+        },
+        {
+          "id": "answer",
+          "enterAt": 0,
+          "type": "result",
+          "title": "Runs breaking a rule (the fixes)",
+          "detail": "Seeds 1–10 × 2/4/8 shards × 10/25/40% hot, 60% load",
+          "showsAnswer": true,
+          "tone": "success"
+        }
+      ]
+    }
+  ]
+}

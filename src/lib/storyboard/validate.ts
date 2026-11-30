@@ -514,6 +514,13 @@ function validateAgainstTrace(storyboard: Storyboard, trace: Trace, issues: Vali
   const addedAfter = new Map(
     (trace.system?.nodes ?? []).flatMap((n) => (n.addedAfter ? [[n.id, n.addedAfter] as const] : [])),
   );
+  /** Each bound scene's measured saturated set, for a growth step that needs one component saturated alone. */
+  const measuredWindows: Set<string>[] = [];
+  const notSaturated = new Map(
+    (trace.system?.nodes ?? []).flatMap((n) => (n.notSaturated ? [[n.id, n.notSaturated] as const] : [])),
+  );
+  const shownAlone = (saturated: string, others: readonly string[]) =>
+    measuredWindows.some((w) => w.has(saturated) && others.every((o) => !w.has(o)));
 
   for (const scene of storyboard.scenes) {
     const push = (
@@ -540,8 +547,23 @@ function validateAgainstTrace(storyboard: Storyboard, trace: Trace, issues: Vali
             el.id,
             "nodes",
           );
+        const others = notSaturated.get(node.id);
+        if (after && others && measured.has(after) && !shownAlone(after, others))
+          push(
+            `"${node.label}" is added before any earlier scene shows ${after} saturated while ${others.join(", ")} were not: show that imbalance first`,
+            el.id,
+            "nodes",
+          );
       }
     }
+    // A step whose replay grew (more shards, a hot-key fix) needs an earlier bound scene measuring the reason.
+    for (const gate of (scene.traceStep !== undefined
+      ? trace.steps[scene.traceStep]?.sim?.grownAfter
+      : undefined) ?? [])
+      if (!shownAlone(gate.saturated, gate.notSaturated))
+        push(
+          `This step's system grew after ${gate.saturated} saturated${gate.notSaturated.length ? ` while ${gate.notSaturated.join(", ")} were not` : ""}, and no earlier scene shows that measurement: show it first`,
+        );
     const load = boundStep?.sim?.load;
     const saturatedHere = load?.current !== undefined ? (load.windows[load.current]?.saturated ?? []) : [];
     const isSecond = (rowId: string) => {
@@ -2113,6 +2135,7 @@ function validateAgainstTrace(storyboard: Storyboard, trace: Trace, issues: Vali
     lastStep = Math.max(lastStep, stepIndex);
     previous = step;
     for (const id of saturatedHere) measured.add(id);
+    measuredWindows.push(new Set(saturatedHere));
   }
 
   trace.steps.forEach((step, i) => {

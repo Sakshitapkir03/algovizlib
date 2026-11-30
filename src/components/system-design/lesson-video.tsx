@@ -34,6 +34,7 @@ const PANELS = {
   }),
   "queues/runaway-queue": dynamic(() => import("./queue-scenario-panel"), { ssr: false, loading }),
   "rate-limiting/noisy-client": dynamic(() => import("./limit-scenario-panel"), { ssr: false, loading }),
+  "sharding/hot-key": dynamic(() => import("./shard-scenario-panel"), { ssr: false, loading }),
 } as const;
 
 /**

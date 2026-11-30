@@ -188,7 +188,19 @@ export type TraceSystem = {
    * `addedAfter` (growth stories): the component appears only after the simulation measured this other component
    * saturated; the validator rejects a scene that shows it before a bound scene that measured that.
    */
-  nodes: { id: string; label: string; kind: SimNodeKind; x: number; y: number; addedAfter?: string }[];
+  /**
+   * `notSaturated` (with `addedAfter`): the component appears only after a scene measured `addedAfter` saturated while
+   * every one of these was not (one shard saturated while the others weren't).
+   */
+  nodes: {
+    id: string;
+    label: string;
+    kind: SimNodeKind;
+    x: number;
+    y: number;
+    addedAfter?: string;
+    notSaturated?: string[];
+  }[];
   edges: { from: string; to: string }[];
   /** The sequence's lifelines, left to right, when they aren't every component but the stores (replicas: stores). */
   lanes?: string[];
@@ -663,6 +675,73 @@ export type TraceSim = {
     serviceMs: number;
     timeoutMs: number;
     setups: { name: string; limited: boolean; rule1: number; rule2: number }[];
+    fixed: number;
+  };
+  /**
+   * Growth gates on this step: its replay's system grew (more shards, a hot-key fix), so a scene bound to it is valid
+   * only after an earlier bound scene measured `saturated` saturated while none of `notSaturated` was.
+   */
+  grownAfter?: { saturated: string; notSaturated: string[] }[];
+  /**
+   * A sharded read: its key, the key's hash (0–999), the shard count, the key's home shard, the copy it picked (of
+   * `copies`), the shard it went to (absent on a cache hit), whether it's the hot key, the cache entry it found, the
+   * reads waiting ahead on its shard, the workers; and, filled in once known, its wait and whether it was answered in
+   * time (left out of the tutor's description).
+   */
+  shardRead?: {
+    request: string;
+    person: string;
+    key: string;
+    hash: number;
+    shards: number;
+    home: number;
+    copy: number;
+    copies: number;
+    shard?: number;
+    hot: boolean;
+    cache: null | { hit: boolean; storedAt?: number; expiresAt?: number; ttlMs: number };
+    ahead: number;
+    workers: number;
+    busy: number;
+    waitedMs?: number;
+    inTime?: boolean;
+  };
+  /** A measured window's shards: each one's utilization and whether it saturated, and the hot key if there is one. */
+  shardLoad?: {
+    shards: { id: string; utilization: number; saturated: boolean }[];
+    hot: { key: string; hash: number; share: number } | null;
+  };
+  /** Each hot-key fix on the same traffic: the busiest shard, ordinary reads in time, and what the fix costs. */
+  shardFixes?: {
+    share: number;
+    shards: number;
+    rps: number;
+    setups: {
+      name: string;
+      cache: boolean;
+      copies: number;
+      busiest: string;
+      utilization: number;
+      ordinary: number;
+    }[];
+    cacheCost: { staleHits: number; hits: number; ttlMs: number; expiries: number; expiryMisses: number };
+    copiesCost: { copies: number; writesPerEdit: number; maxUpdateMs: number; oldCopyReads: number };
+  };
+  /**
+   * A sharded store's two rules over a stated range (seeds × shard counts × hot-key shares, traffic at a share of total
+   * capacity) for each setup: runs where a shard was more than 85% busy (rule 1) and runs where under 90% of ordinary
+   * reads were answered in time (rule 2).
+   */
+  shardProof?: {
+    runs: number;
+    seeds: [number, number];
+    shards: number[];
+    shares: number[];
+    load: number;
+    perShard: number;
+    timeoutMs: number;
+    ttlMs: number;
+    setups: { name: string; cache: boolean; copies: string; rule1: number; rule2: number }[];
     fixed: number;
   };
   ruleProof?: {

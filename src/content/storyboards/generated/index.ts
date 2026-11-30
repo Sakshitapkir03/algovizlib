@@ -81,6 +81,7 @@ import prefixSumSubmatricesThatSumToTarget from "./prefix-sum/submatrices-that-s
 import queuesRunawayQueue from "./queues/runaway-queue.json";
 import rateLimitingNoisyClient from "./rate-limiting/noisy-client.json";
 import replicationVanishedComment from "./replication/vanished-comment.json";
+import shardingHotKey from "./sharding/hot-key.json";
 import slidingWindowLongestRepeatingCharacterReplacement from "./sliding-window/longest-repeating-character-replacement.json";
 import slidingWindowLongestSubstringWithoutRepeatingCharacters from "./sliding-window/longest-substring-without-repeating-characters.json";
 import slidingWindowMaximumSumSubarrayOfSizeK from "./sliding-window/maximum-sum-subarray-of-size-k.json";
@@ -197,6 +198,7 @@ export const generatedStoryboards: Readonly<Record<string, Storyboard>> = {
   "queues/runaway-queue": loadStoryboard(queuesRunawayQueue),
   "rate-limiting/noisy-client": loadStoryboard(rateLimitingNoisyClient),
   "replication/vanished-comment": loadStoryboard(replicationVanishedComment),
+  "sharding/hot-key": loadStoryboard(shardingHotKey),
   "sliding-window/longest-repeating-character-replacement": loadStoryboard(slidingWindowLongestRepeatingCharacterReplacement),
   "sliding-window/longest-substring-without-repeating-characters": loadStoryboard(slidingWindowLongestSubstringWithoutRepeatingCharacters),
   "sliding-window/maximum-sum-subarray-of-size-k": loadStoryboard(slidingWindowMaximumSumSubarrayOfSizeK),

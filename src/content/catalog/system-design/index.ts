@@ -10,6 +10,7 @@ import { slowServer } from "./lessons/load-balancing/slow-server";
 import { hangingDependency } from "./lessons/timeouts/hanging-dependency";
 import { runawayQueue } from "./lessons/queues/runaway-queue";
 import { noisyClient } from "./lessons/rate-limiting/noisy-client";
+import { hotKey } from "./lessons/sharding/hot-key";
 import { vanishedComment } from "./lessons/replication/vanished-comment";
 import { topicGroups, topics } from "./topics";
 
@@ -35,14 +36,7 @@ export const lessons: readonly AnyLesson[] = [
   stalePrice,
   stampede,
   vanishedComment,
-  planned(
-    "sharding",
-    "hot-key",
-    "One celebrity melts a shard",
-    "growth",
-    "One account's followers took down a whole shard.",
-    0,
-  ),
+  hotKey,
   lostUpdate,
   chargedTwice,
   retryStorm,

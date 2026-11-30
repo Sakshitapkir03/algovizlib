@@ -110,6 +110,20 @@ crashes), block 158, reject and drop-oldest 0 (rules: memory never passes its li
 within 10 s of its upload or dropped with its uploader told). Autoscaling and durable queues are described, not
 simulated.
 
+**"One celebrity melts a shard."** A growth story with an incident inside it. Profile reads go to one database (4
+workers at about 20 ms a read, about 200 a second), which the simulation measures saturating at 200 reads a second;
+only then is the data split across 4 shards by `hash(key) mod 4` (the hash reduced to 0–999 so a learner can do the
+mod), which spread evenly and saturate together at about 800. Then 25% of 480 reads a second are for `@nova` (hash 397,
+shard 1): shard 1 is 100% busy while the others are 43–46%, and an ordinary profile on shard 1 (Cara's, hash 717)
+waits behind the flood and times out. The validator enforces the order: shards may appear only after a scene measured
+the database saturated, and a hot-key fix only after a scene measured shard 1 saturated while the others weren't (a
+node's `notSaturated` list and step-level `grownAfter` gates, since copies add no component). A cache in front puts
+shard 1 back at the others' load but serves stale profiles (77% of hits, up to the 5 s TTL) and sends a few reads to the
+shard at each expiry; 4 copies bring every shard to 59–64% at 4 shard writes per edit, and 2 copies aren't enough
+(80%). Over seeds 1–10 × 2/4/8 shards × 10/25/40% hot at 60% load: no fix breaks a rule in 54 of 90 runs, the cache
+and one copy per shard in 0 (rules: no shard over 85% busy; at least 90% of ordinary reads in time, in every window).
+Consistent hashing and resharding are described, not simulated.
+
 **"One client starves the rest."** Ten clients send 8 requests a second each to one API whose 8 workers finish about
 200 a second; clients give up after 1 s. From 5 s, C1 (a partner's sync job stuck in a retry loop) sends 160 a second
 for 20 s. With one shared queue the queue reaches 603, mostly C1's, and from 15 to 20 s not one of 1,147 requests is

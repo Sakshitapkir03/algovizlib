@@ -117,6 +117,12 @@ export const quickCheckClaimSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("limit-token") }),
   /** Noisy client: "What Retry-After does the 429 carry?" (`retryAfterOptions`, asked only when clear). */
   z.object({ kind: z.literal("retry-after") }),
+  /** Hot key: "Which of the 4 shards is it on?" (`shardOptions`). */
+  z.object({ kind: z.literal("shard-of") }),
+  /** Hot key: "Which of the 4 shards saturates?" (`shardOptions`). */
+  z.object({ kind: z.literal("hot-shard") }),
+  /** Hot key: "Hit or miss?" (`cacheOrShardOptions`). */
+  z.object({ kind: z.literal("cache-or-shard") }),
 ]);
 
 /** A queued job's wait, in three ranges around the deadline: under half of it, half to all of it, past it. */
@@ -159,6 +165,22 @@ export const dropOptions = (oldest: string, arriving: string) => ({
   oldest: `${oldest}, the oldest queued`,
   arriving: `${arriving}, the one arriving`,
   random: "A random queued job",
+});
+
+/** Shards to choose from: every shard up to 4; with more, the right one, the one 4 away, and its two neighbors. */
+export function shardOptions(right: number, shards: number) {
+  const picks =
+    shards <= 4
+      ? Array.from({ length: shards }, (_, i) => i)
+      : [...new Set([right, (right + 4) % shards, (right + 1) % shards, (right + shards - 1) % shards])].sort(
+          (a, b) => a - b,
+        );
+  return picks.map((i) => `Shard ${i}`);
+}
+/** A read through a cache: the cache answers, or it goes to its shard. */
+export const cacheOrShardOptions = (shard: number) => ({
+  hit: "Hit: the cache answers",
+  miss: `Miss: it goes to shard ${shard}`,
 });
 
 /** Why a request waits behind a shared queue: whose requests make up most of what's ahead of it. */

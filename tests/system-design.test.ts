@@ -361,7 +361,7 @@ describe("the catalog", () => {
       expect(getLessonStoryboard(lesson), lesson.slug).toBeDefined();
       expect(() => runTrace(lessonKey(lesson), lesson.replays[0].args)).not.toThrow();
     }
-    expect(getLesson("sharding", "hot-key")).toBeUndefined();
+    expect(getLesson("case-studies", "url-shortener")).toBeUndefined();
     // Every lesson's trace runs here, some with a proof that takes a second or so the first time.
   }, 60_000);
 
